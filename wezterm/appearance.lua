@@ -148,8 +148,11 @@ function M.apply(config)
   config.font = wezterm.font('JetBrains Mono') -- wbudowana w WezTerm
   config.color_schemes = { ['lasbones'] = lasbones }
   config.color_scheme = 'lasbones'
-  config.window_decorations = 'RESIZE'
+  config.window_decorations = 'RESIZE' -- bez paska tytułu; okno przesuwa Cmd/Alt + przeciągnięcie (keys.lua)
   config.window_padding = { left = 8, right = 8, top = 8, bottom = 4 }
+  -- Nowe okno w znakach, nie w pikselach, więc pasuje do czcionki na obu systemach (domyślnie 80x24)
+  config.initial_cols = 150
+  config.initial_rows = 42
 
   local sticker = STICKER and current_sticker()
   if sticker then

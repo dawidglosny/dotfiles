@@ -99,6 +99,7 @@ Dwa leadery:
 |---|---|
 | `:` | paleta komend |
 | `R` | przeładuj config |
+| `Cmd` + przeciągnij myszą (bez `Ctrl+a`) | przesuń okno WezTerma (Windows: `Alt`) |
 | `Ctrl+a` | wyślij `Ctrl+a` do programu |
 
 ---
@@ -216,7 +217,7 @@ Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezap
 | `spacja g R` | cofnij wszystkie zmiany w pliku do ostatniego commita (tylko w buforze: `u` przywraca, `:w` zapisuje) |
 | `spacja g q` | lista wszystkich zmian w repo, także w nieotwartych plikach; Enter skacze, `]q` / `[q` dalej |
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |
-| `spacja t c` | pokaż / ukryj wartości w `.env` |
+| `spacja t c` | zasłoń / odsłoń wartości w `.env` (domyślnie widoczne; zasłoń przed udostępnianiem ekranu) |
 | `nvim` (bez pliku) | ekran startowy: wpisz kilka liter albo cyfrę z Harpoona, Enter otwiera |
 | `:Fidget history` | wcześniejsze powiadomienia (okienka w prawym górnym rogu znikają po kilku sekundach) |
 | `:Hardtime toggle` | wyłącz / włącz podpowiedzi krótszych ruchów (np. „Use D instead of d$”) |

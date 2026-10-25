@@ -23,6 +23,7 @@ return {
         "laytan/cloak.nvim",
         event = "BufReadPre",
         opts = {
+            enabled = false, -- wartości widoczne od razu; spacja t c zasłania przed udostępnianiem ekranu
             patterns = {
                 { file_pattern = { ".env*", "*.env" }, cloak_pattern = "=.+" },
             },

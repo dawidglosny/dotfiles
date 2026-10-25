@@ -149,6 +149,8 @@ przekonwertuj, np. `sips -s format png obrazek.jpg --out obrazek.png`) i nie nad
 | `Ctrl+a` w shellu | początek linii | leader. Do programu trafia przez `Ctrl+a Ctrl+a` |
 | `Ctrl+h j k l` w shellu | Backspace, nowa linia, usuń do końca linii, czyść ekran | przejście do panelu, jeśli w tym kierunku jakiś jest |
 | lewy Option na Macu | wpisuje znaki specjalne | działa jako `Alt` (skróty Neovima). Polskie znaki wpisujesz prawym |
+| pasek tytułu okna | jest, za niego się przesuwa okno | nie ma (więcej miejsca); okno przesuwa `Cmd` + przeciągnięcie w dowolnym miejscu (Windows: `Alt`) |
+| rozmiar nowego okna | 80 x 24 znaki | 150 x 42 (`initial_cols` / `initial_rows` w `appearance.lua`) |
 
 ## Ograniczenia
 

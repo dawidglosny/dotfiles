@@ -36,7 +36,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `lsp.lua` | mason, mason-lspconfig, nvim-lspconfig, SchemaStore, conform, blink.cmp | serwery językowe, formatowanie, podpowiedzi |
 | `treesitter.lua` | nvim-treesitter (`main`), textobjects, context | składnia, `daf` / `cif`, przyklejony nagłówek funkcji |
 | `ui.lua` | neo-tree, lualine, which-key | drzewo plików, pasek statusu (z aktywnymi serwerami LSP i znacznikiem połączenia z Claude'em) i pasek otwartych plików na górze, podpowiedzi skrótów |
-| `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, ukrywanie `.env` |
+| `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, zasłanianie `.env` na żądanie (`spacja t c`) |
 | `oil.lua` | oil.nvim | katalog jako bufor tekstowy zamiast netrw: zmiana nazwy to edycja linii, `dd` usuwa, `:w` zapisuje |
 | `hardtime.lua` | hardtime.nvim | podpowiada krótsze ruchy (np. `5j` zamiast `jjjjj`, `D` zamiast `d$`); niczego nie blokuje |
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` między oknami i panelami WezTerma |
