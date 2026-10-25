@@ -11,7 +11,17 @@ return {
         },
         cmd = "Neotree",
         keys = {
-            { "<C-n>", "<cmd>Neotree toggle reveal left<cr>", desc = "Drzewo plików" },
+            {
+                "<C-n>",
+                function()
+                    -- Drzewo zawsze z katalogu projektu (jak Explorer w VS Code), z podświetlonym bieżącym plikiem.
+                    -- W oil "plik" to adres oil:///..., którego neo-tree nie rozumie i pyta o zmianę cwd,
+                    -- więc tam otwieramy drzewo bez podświetlania.
+                    local reveal = vim.bo.filetype == "oil" and "" or " reveal"
+                    vim.cmd("Neotree toggle" .. reveal .. " left dir=" .. vim.fn.fnameescape(vim.fn.getcwd()))
+                end,
+                desc = "Drzewo plików",
+            },
             { "<leader>e", "<cmd>Neotree focus<cr>", desc = "Przejdź do drzewa plików" },
             { "<leader>bf", "<cmd>Neotree buffers reveal float<cr>", desc = "Otwarte bufory" },
             { "<leader>gt", "<cmd>Neotree git_status float<cr>", desc = "Zmienione pliki (git)" },
