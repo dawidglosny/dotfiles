@@ -1,5 +1,12 @@
 -- Dodatki w stylu Typecrafta: drzewo plików, pasek statusu, podpowiedzi skrótów.
 -- Ikony korzystają z Nerd Font Symbols, które WezTerm ma wbudowane.
+
+-- Kolor z grupy podświetleń motywu jako "#rrggbb"
+local function hl_color(group, attr)
+    local value = vim.api.nvim_get_hl(0, { name = group, link = false })[attr]
+    return value and string.format("#%06x", value)
+end
+
 return {
     {
         "nvim-neo-tree/neo-tree.nvim",
@@ -77,6 +84,16 @@ return {
                         "buffers",
                         symbols = { modified = " ●", alternate_file = "", directory = "" },
                         filetype_names = { oil = "oil", ministarter = "start", TelescopePrompt = "Telescope" },
+                        -- Motyw daje aktywnej i nieaktywnym kartom ten sam kolor, więc kolory z grup motywu:
+                        -- wyświetlany plik jak słowa kluczowe na tle zaznaczenia, reszta przygaszona jak komentarze
+                        buffers_color = {
+                            active = function()
+                                return { fg = hl_color("Keyword", "fg"), bg = hl_color("Visual", "bg"), gui = "bold" }
+                            end,
+                            inactive = function()
+                                return { fg = hl_color("Comment", "fg"), bg = hl_color("StatusLine", "bg") }
+                            end,
+                        },
                     },
                 },
             },
