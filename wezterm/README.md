@@ -1,0 +1,102 @@
+# WezTerm
+
+WezTerm zamiast tmuxa, jeden config dla macOS i Windowsa: lista projektów jak tmux-sessionizer
+ThePrimeagena, gotowe układy okien dla projektów, płynna nawigacja z Neovimem i Claude Code w panelu obok.
+
+Instalacja jest w [głównym README](../README.md), a skróty w [ściądze](../CHEATSHEET.md).
+
+## Pliki
+
+| Plik | Za co odpowiada |
+|---|---|
+| `wezterm.lua` | punkt wejścia: ustawienia globalne i składanie modułów |
+| `platform.lua` | **wszystkie różnice macOS / Windows**: shell, czcionka, klawisz Alt, uruchamianie komend z pełnym PATH |
+| `appearance.lua` | motyw Tokyo Night, pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera |
+| `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem |
+| `projects.lua` | lista projektów (`Ctrl+a f`), wybór i budowanie układów |
+| `layouts.lua` | szablony układów: `tauri`, `rust`, `node`, `default` |
+| `projects/*.lua` | opcjonalne nadpisania dla pojedynczych projektów (domyślnie katalogu nie ma) |
+
+## Projekty
+
+`Ctrl+a f` pokazuje każdy podkatalog z `PROJECT_ROOTS` w `projects.lua`
+(`~/own/Projects`, `~/projects`, `~/work`; katalogi, których nie ma na danej maszynie, są pomijane).
+
+Projekt otwiera się jako osobny **workspace** w swoim katalogu. `●` na liście oznacza projekt już otwarty:
+wybranie go przełącza, a nie otwiera drugi raz. Workspace to odpowiednik sesji tmuxa.
+Przy zamkniętych projektach w nawiasie widać układ, z jakim się otworzą, np. `○ mini-launchpad  [tauri]`.
+
+### Układy projektów
+
+Układ wybiera się sam po plikach w projekcie. Wygrywa pierwszy pasujący z `layouts.lua`:
+
+| Układ | Kiedy | Zakładki |
+|---|---|---|
+| `tauri` | jest `src-tauri/` | **code** (Neovim + Claude obok), **dev** (`npm run tauri dev`), **shell** |
+| `rust` | jest `Cargo.toml` | code, dev (`cargo run`), shell |
+| `node` | jest `package.json` | code, dev (`npm run dev`), shell |
+| `default` | wszystko inne | code, shell |
+
+- W zakładce **dev** komenda jest **wpisana, ale nieuruchomiona**. Enter ją startuje, więc otwarcie projektu
+  tylko po to, żeby coś przeczytać, nie odpala kompilacji.
+- `npm` zmienia się na `pnpm`, `yarn` albo `bun`, jeśli projekt ma ich lockfile.
+- Jeśli projekt ma `.nvmrc`, panele z Neovimem, dev i shellem najpierw robią `nvm use` (poza Windowsem,
+  bo nvm-windows nie czyta `.nvmrc`). Dzięki temu Vite, LSP i prettierd działają na właściwej wersji Node.
+
+Nowy typ projektu (np. Python, Go) to nowy wpis w `layouts.lua`: nazwa, warunek `detect` i zakładki.
+Komentarz na górze pliku opisuje wszystkie opcje paneli.
+
+### Nadpisanie dla jednego projektu
+
+Plik `projects/<nazwa-projektu>.lua` ma pierwszeństwo przed wykrywaniem. Może wskazać inny szablon,
+własne zakładki albo katalog spoza `PROJECT_ROOTS`:
+
+```lua
+return {
+  cwd = '~/gdzies/indziej/api', -- opcjonalne, jeśli katalog jest w PROJECT_ROOTS
+  layout = 'rust',              -- inny szablon niż wykryty
+  -- albo zupełnie własne zakładki:
+  -- tabs = {
+  --   { title = 'code', panes = { { cmd = 'nvim .' }, { cmd = 'claude', split = 'Right', size = 0.4 } } },
+  --   { title = 'db', panes = { { cmd = 'docker compose up', run = false } } },
+  -- },
+}
+```
+
+Komendy są wpisywane do shella, a nie uruchamiane zamiast niego. Po zakończeniu komendy
+(albo po `Ctrl+c`) panel zostaje otwarty z shellem w katalogu projektu.
+
+## Nawigacja z Neovimem
+
+`Ctrl+h j k l` działa jak [vim-tmux-navigator](https://github.com/christoomey/vim-tmux-navigator):
+
+1. Jeśli w panelu działa **Neovim** albo **fzf**, klawisz trafia do programu. Neovim przechodzi między
+   swoimi oknami, a na krawędzi sam przełącza panel WezTerma (wtyczka smart-splits, patrz
+   [README Neovima](../nvim/README.md#integracje)).
+2. Jeśli w tym kierunku jest **inny panel**, WezTerm na niego przechodzi.
+3. Jeśli **nie ma** panelu w tym kierunku, klawisz trafia do programu.
+
+Punkt 3 to różnica względem vim-tmux-navigatora: w shellu albo w Claudzie po prawej stronie dalej działają
+`Ctrl+l` (czyszczenie ekranu), `Ctrl+k` (usunięcie do końca linii) i `Ctrl+j` (nowa linia),
+a tylko `Ctrl+h` przechodzi do kodu.
+
+## Claude Code w panelu
+
+`Ctrl+a a` otwiera Claude Code po prawej stronie, w katalogu bieżącego panelu. Komenda idzie przez
+`platform.shell_command`, czyli przez shell logowania (`zsh -lc` / `pwsh -Command`). Dzięki temu Claude
+działa nawet w WezTermie uruchomionym z Docka, który ma tylko systemowy PATH. Taki shell czyta
+`~/.zprofile` i `~/.zshenv`, ale **nie** `~/.zshrc`. Ścieżki potrzebne komendom z układów muszą więc
+być w tych dwóch plikach.
+
+## Zmienione domyślne zachowania
+
+| Co | Domyślnie | Tutaj |
+|---|---|---|
+| `Ctrl+a` w shellu | początek linii | leader. Do programu trafia przez `Ctrl+a Ctrl+a` |
+| `Ctrl+h j k l` w shellu | Backspace, nowa linia, usuń do końca linii, czyść ekran | przejście do panelu, jeśli w tym kierunku jakiś jest |
+| lewy Option na Macu | wpisuje znaki specjalne | działa jako `Alt` (skróty Neovima). Polskie znaki wpisujesz prawym |
+
+## Ograniczenia
+
+- Workspace'y nie przetrwają zamknięcia WezTerma, w przeciwieństwie do sesji tmuxa.
+- Wklejanie obrazków do Claude Code (`Ctrl+v`) nie zostało jeszcze sprawdzone w praktyce.

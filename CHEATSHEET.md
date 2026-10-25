@@ -1,0 +1,170 @@
+# Ściąga
+
+Dwa leadery:
+- **`Ctrl+a`** to leader WezTerma (panele, zakładki, projekty). Wciśnij i puść, potem drugi klawisz.
+- **`spacja`** to leader Neovima. Wciśnij spację i poczekaj sekundę, a which-key pokaże wszystkie skróty.
+
+`Alt` to **lewy** Option na Macu. Prawy dalej wpisuje polskie znaki.
+
+---
+
+## Kod ↔ Claude: codzienny przepływ
+
+```
+┌──────────── zakładka "code" ────────────┐
+│  Neovim               │  Claude Code    │
+│                       │                 │
+│      Ctrl+h  ◄────────┼────────► Ctrl+l │
+└─────────────────────────────────────────┘
+```
+
+| Chcę… | Skrót |
+|---|---|
+| otworzyć Claude'a obok kodu | `Ctrl+a a` (pierwszy raz w sesji wpisz w nim `/ide`) |
+| **przejść z kodu do Claude'a** | `Esc`, potem `Ctrl+l` |
+| **wrócić z Claude'a do kodu** | `Ctrl+h` |
+| powiększyć bieżący panel na cały ekran i z powrotem | `Ctrl+a z` |
+| wysłać Claude'owi zaznaczony kod | `V` (zaznacz linie), potem `spacja c s` |
+| dodać cały plik do rozmowy | `spacja c b` |
+| przyjąć / odrzucić zmianę od Claude'a (diff w Neovimie) | `spacja c a` / `spacja c d` |
+| zamknąć panel Claude'a | w Claudzie `/exit` albo `Ctrl+a x` |
+
+> **Dlaczego `Ctrl+l` nie działa?** W trybie wpisywania (`-- INSERT --` na dole) Neovim przejmuje
+> `Ctrl+h` (podpowiedź sygnatury). Najpierw `Esc`, potem `Ctrl+h/j/k/l`.
+
+### W samym Claude Code
+
+| Skrót | Co robi |
+|---|---|
+| `@nazwa-pliku` | wskazuje plik w wiadomości |
+| `Esc` | przerywa Claude'a w trakcie odpowiedzi |
+| `Esc` `Esc` | cofa się do wcześniejszej wiadomości |
+| `Shift+Tab` | przełącza tryb (zwykły / akceptuj zmiany / plan) |
+| `Shift+Enter` | nowa linia bez wysyłania |
+| `Ctrl+v` | wkleja obrazek (zrzut ekranu) |
+| `!komenda` | uruchamia komendę w shellu |
+| `/ide`, `/clear`, `/help` | łączy z Neovimem, czyści rozmowę, pokazuje pomoc |
+
+---
+
+## WezTerm (`Ctrl+a`, potem…)
+
+### Projekty
+
+| Klawisz | Co robi |
+|---|---|
+| `f` | **lista projektów**: pisz nazwę, Enter. `●` to projekt już otwarty, w nawiasie układ |
+| | otwarty projekt ma zakładki **code** (Neovim + Claude), **dev** (komenda wpisana, Enter ją startuje) i **shell** |
+| `s` | lista otwartych projektów (workspace'ów) |
+| `Tab` | następny otwarty projekt |
+
+### Panele
+
+| Klawisz | Co robi |
+|---|---|
+| `Ctrl+h j k l` (bez leadera) | przejście do panelu w lewo / dół / górę / prawo. Gdy w tym kierunku nie ma panelu, klawisz trafia do programu, więc w shellu i w Claudzie po prawej działają `Ctrl+l` (czyść ekran), `Ctrl+k` (usuń do końca linii) i `Ctrl+j` (nowa linia) |
+| `\` / `-` | podział pionowy (panel obok) / poziomy (panel pod spodem) |
+| `z` | zoom panelu |
+| `r`, potem `h j k l`, na koniec `Esc` | zmiana rozmiaru |
+| `{` / `}` | zamiana paneli miejscami |
+| `x` | zamknięcie panelu |
+| `a` | Claude Code w panelu po prawej |
+
+### Zakładki
+
+| Klawisz | Co robi |
+|---|---|
+| `c` | nowa zakładka |
+| `1`…`9` | zakładka o tym numerze |
+| `n` / `p` | następna / poprzednia |
+| `,` | zmiana nazwy |
+| `&` | zamknięcie |
+
+### Tekst na ekranie
+
+| Klawisz | Co robi |
+|---|---|
+| `[` | tryb kopiowania: ruchy Vima, `v` zaznacz, `y` kopiuj, `/` szukaj, `Esc` wyjście |
+| `]` | wklej ze schowka |
+| `/` | szukaj w historii terminala |
+| `q` | quick select: ścieżki, hashe i liczby z ekranu dostają literki, wciśnięcie literki kopiuje |
+| `u` | wybierz URL z ekranu i otwórz go w przeglądarce |
+
+### Inne
+
+| Klawisz | Co robi |
+|---|---|
+| `:` | paleta komend |
+| `R` | przeładuj config |
+| `Ctrl+a` | wyślij `Ctrl+a` do programu |
+
+---
+
+## Neovim
+
+### Pliki i szukanie
+
+| Skrót | Co robi | VS Code |
+|---|---|---|
+| `Ctrl+p` | pliki w gicie | `Cmd+P` |
+| `spacja p f` | wszystkie pliki | |
+| `spacja p g` | szukanie tekstu na żywo | `Cmd+Shift+F` |
+| `spacja p s` | szukanie podanego słowa | |
+| `Ctrl+n` | drzewo plików (pokaż / ukryj) | Explorer |
+| `spacja e` | przejście do drzewa | |
+| `spacja p v` | prosty eksplorator (netrw, to samo otwiera `nvim .`): `%` nowy plik, `d` nowy katalog, `R` zmiana nazwy, `D` usuń, `-` katalog wyżej, `:e .` odśwież | |
+| `spacja b f` | otwarte pliki (bufory) | |
+| `spacja g t` | pliki zmienione w gicie | |
+
+### Harpoon: 4 pliki pod ręką
+
+| Skrót | Co robi |
+|---|---|
+| `spacja a` / `spacja A` | przypnij bieżący plik na koniec / na początek |
+| `Alt+1` … `Alt+4` | skocz do przypiętego pliku |
+| `Ctrl+e` | lista przypiętych (można edytować jak tekst, `dd` usuwa) |
+
+### Kod (LSP)
+
+| Skrót | Co robi | VS Code |
+|---|---|---|
+| `gd` | definicja | F12 |
+| `Ctrl+o` / `Ctrl+i` | wstecz / naprzód po skokach | `Ctrl+-` |
+| `K` | dokumentacja pod kursorem | hover |
+| `spacja v r r` | gdzie użyte | Shift+F12 |
+| `spacja v r n` | zmiana nazwy | F2 |
+| `spacja v c a` | szybka poprawka | `Cmd+.` |
+| `spacja v d` | pokaż błąd pod kursorem | |
+| `]d` / `[d` | następny / poprzedni błąd | F8 |
+| `spacja x x` | lista wszystkich błędów | Problems |
+| `spacja f` | formatuj (i tak formatuje się przy zapisie) | |
+| `Ctrl+h` (w trybie wpisywania) | podpowiedź sygnatury | |
+| `Ctrl+Space`, `Ctrl+n/p`, `Ctrl+y` | podpowiedzi: otwórz, wybierz, zatwierdź | |
+
+### Edycja
+
+| Skrót | Co robi |
+|---|---|
+| `daf` / `dif` | usuń funkcję / wnętrze funkcji (`c` zmienia, `v` zaznacza, `y` kopiuje) |
+| `dac` / `dic` | to samo dla klasy |
+| `daa` / `dia` | argument funkcji z przecinkiem / bez |
+| `J` / `K` w zaznaczeniu | przesuń zaznaczone linie w dół / górę |
+| `spacja y` | kopiuj do schowka systemowego |
+| `spacja p` w zaznaczeniu | wklej, nie tracąc tego, co było w schowku |
+| `spacja d` | usuń bez nadpisywania schowka |
+| `spacja s` | zamień słowo pod kursorem w całym pliku |
+| `spacja u` | drzewo historii zmian (undotree) |
+| `Ctrl+c` | wyjście z trybu wpisywania (jak `Esc`) |
+
+### Okna i reszta
+
+| Skrót | Co robi |
+|---|---|
+| `Ctrl+h j k l` | między oknami Neovima i panelami WezTerma |
+| `Alt+h j k l` | zmiana rozmiaru okna |
+| `spacja g s` | git status (fugitive): `s` dodaje do commita, `cc` robi commit |
+| `]q` / `[q` | następny / poprzedni wynik w quickfix |
+| `spacja t c` | pokaż / ukryj wartości w `.env` |
+| `:Doctor` | sprawdzenie całego configu |
+| `:FormatToggle` | wyłącz / włącz formatowanie przy zapisie |
+| `:Mason`, `:Lazy` | serwery LSP, wtyczki |

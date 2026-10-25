@@ -1,0 +1,41 @@
+-- Reszta twoich wtyczek z 2023
+return {
+    {
+        "tpope/vim-fugitive",
+        cmd = { "Git", "G" },
+        keys = { { "<leader>gs", vim.cmd.Git, desc = "Git status" } },
+    },
+    {
+        "mbbill/undotree",
+        keys = { { "<leader>u", vim.cmd.UndotreeToggle, desc = "Historia zmian" } },
+    },
+    {
+        "folke/trouble.nvim",
+        cmd = "Trouble",
+        opts = { icons = { indent = {}, folder_closed = "", folder_open = "", kinds = {} } },
+        keys = {
+            { "<leader>xq", "<cmd>Trouble qflist toggle<cr>", desc = "Quickfix (Trouble)" },
+            { "<leader>xx", "<cmd>Trouble diagnostics toggle<cr>", desc = "Błędy (Trouble)" },
+        },
+    },
+    {
+        -- Zakrywa wartości w plikach .env (np. przy udostępnianiu ekranu na callu)
+        "laytan/cloak.nvim",
+        event = "BufReadPre",
+        opts = {
+            patterns = {
+                { file_pattern = { ".env*", "*.env" }, cloak_pattern = "=.+" },
+            },
+        },
+        keys = { { "<leader>tc", "<cmd>CloakToggle<cr>", desc = "Pokaż / ukryj sekrety w .env" } },
+    },
+    {
+        "ThePrimeagen/refactoring.nvim",
+        dependencies = { "nvim-lua/plenary.nvim", "nvim-treesitter/nvim-treesitter" },
+        opts = {},
+        keys = {
+            { "<leader>ri", function() require("refactoring").refactor("Inline Variable") end, mode = "x",
+                desc = "Inline variable" },
+        },
+    },
+}

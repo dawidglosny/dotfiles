@@ -1,0 +1,69 @@
+-- Dodatki w stylu Typecrafta: drzewo plików, pasek statusu, podpowiedzi skrótów.
+-- Ikony korzystają z Nerd Font Symbols, które WezTerm ma wbudowane.
+return {
+    {
+        "nvim-neo-tree/neo-tree.nvim",
+        branch = "v3.x",
+        dependencies = {
+            "nvim-lua/plenary.nvim",
+            "MunifTanjim/nui.nvim",
+            "nvim-tree/nvim-web-devicons",
+        },
+        cmd = "Neotree",
+        keys = {
+            { "<C-n>", "<cmd>Neotree toggle reveal left<cr>", desc = "Drzewo plików" },
+            { "<leader>e", "<cmd>Neotree focus<cr>", desc = "Przejdź do drzewa plików" },
+            { "<leader>bf", "<cmd>Neotree buffers reveal float<cr>", desc = "Otwarte bufory" },
+            { "<leader>gt", "<cmd>Neotree git_status float<cr>", desc = "Zmienione pliki (git)" },
+        },
+        opts = {
+            close_if_last_window = true,
+            filesystem = {
+                follow_current_file = { enabled = true },
+                use_libuv_file_watcher = true, -- odświeża drzewo, gdy Claude doda plik
+                hijack_netrw_behavior = "disabled", -- <leader>pv dalej otwiera netrw
+                filtered_items = { hide_dotfiles = false, hide_gitignored = true },
+            },
+            window = { width = 32 },
+        },
+    },
+    {
+        "nvim-lualine/lualine.nvim",
+        dependencies = { "nvim-tree/nvim-web-devicons" },
+        event = "VeryLazy",
+        opts = {
+            options = {
+                theme = "auto",
+                globalstatus = true,
+                component_separators = "|",
+                section_separators = "",
+            },
+            sections = {
+                lualine_a = { "mode" },
+                lualine_b = { "branch", "diff", "diagnostics" },
+                lualine_c = { { "filename", path = 1 } },
+                lualine_x = { "filetype" },
+                lualine_y = { "progress" },
+                lualine_z = { "location" },
+            },
+        },
+    },
+    {
+        "folke/which-key.nvim",
+        event = "VeryLazy",
+        opts = {
+            preset = "modern",
+            spec = {
+                { "<leader>p", group = "pliki / szukanie" },
+                { "<leader>v", group = "LSP" },
+                { "<leader>c", group = "Claude" },
+                { "<leader>g", group = "git" },
+                { "<leader>x", group = "Trouble" },
+                { "<leader>q", group = "quickfix" },
+                { "<leader>r", group = "refactor", mode = "x" },
+                { "<leader>b", group = "bufory" },
+                { "<leader>t", group = "przełączniki" },
+            },
+        },
+    },
+}

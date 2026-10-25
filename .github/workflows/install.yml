@@ -1,0 +1,31 @@
+# Sprawdza, czy instalacja działa na czystej maszynie i czy configi ładują się bez błędów
+name: install
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./install.sh
+      - name: Neovim startuje bez błędów
+        run: nvim --headless "+lua if vim.v.errmsg ~= '' then print(vim.v.errmsg) vim.cmd('cq') end" +qa
+      - name: Config WezTerma się ładuje
+        run: wezterm --config-file wezterm/wezterm.lua show-keys > /dev/null
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\install.ps1
+        shell: powershell
+      - name: Neovim startuje bez błędów
+        shell: powershell
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          nvim --headless "+lua if vim.v.errmsg ~= '' then print(vim.v.errmsg) vim.cmd('cq') end" +qa
+          if ($LASTEXITCODE -ne 0) { exit 1 }
