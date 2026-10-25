@@ -3,6 +3,8 @@
 Dwa leadery:
 - **`Ctrl+a`** to leader WezTerma (panele, zakładki, projekty). Wciśnij i puść, potem drugi klawisz.
 - **`spacja`** to leader Neovima. Wciśnij spację i poczekaj sekundę, a which-key pokaże wszystkie skróty.
+  To samo działa po `g`, `z`, `[`, `]`, `Ctrl+w` oraz po `d` / `y` / `c` (podpowiada ruchy, np. `iw`, `i"`).
+- **`spacja ?`** otwiera tę ściągę w Neovimie po prawej, na sekcji o Neovimie. `q` albo znowu `spacja ?` zamyka.
 
 `Alt` to **lewy** Option na Macu. Prawy dalej wpisuje polskie znaki.
 

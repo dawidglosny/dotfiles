@@ -22,6 +22,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `lua/dawid/vscode.lua` | skróty dla rozszerzenia VSCode Neovim |
 | `lua/dawid/quotes.lua` | cytaty na ekranie startowym; dopisuj własne |
 | `lua/dawid/sticker.lua` | `:Sticker`, zmiana naklejki w WezTermie |
+| `lua/dawid/cheatsheet.lua` | `spacja ?`, ściąga (`CHEATSHEET.md`) w oknie obok |
 | `lua/dawid/plugins/*.lua` | jedna wtyczka (albo grupa) na plik |
 | `lazy-lock.json` | dokładne wersje wtyczek, commitowane razem z configiem |
 
