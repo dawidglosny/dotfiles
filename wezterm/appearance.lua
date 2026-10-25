@@ -1,15 +1,15 @@
--- Wygląd: motyw lasbones (zenbones stark z zielonym tekstem), pasek zakładek na dole jak w tmuxie, status
+-- Wygląd: motyw lasbones (zenbones stark z morskim tekstem), pasek zakładek na dole jak w tmuxie, status
 local wezterm = require 'wezterm'
 
 local M = {}
 
--- Motyw "lasbones" jak w Neovimie: zenbones dark stark z tekstem w odcieniu leśnej zieleni
+-- Motyw "lasbones" jak w Neovimie: zenbones dark stark z tekstem w odcieniu morskim, jak koszula z naklejki
 -- (paleta w nvim/lua/dawid/lasbones.lua). Kolory z extras/wezterm/Zenbones_dark.toml w repo zenbones;
--- tło stark (#171210, domyślny zenbones ma #1C1917), tekst zielony zamiast #B4BDC3.
+-- tło stark (#171210, domyślny zenbones ma #1C1917), tekst morski zamiast #B4BDC3.
 local BACKGROUND = '#171210'
 
 local palette = {
-  fg = '#A2C4A5', -- hsluv(130, 24, 76) z nvim/lua/dawid/lasbones.lua
+  fg = '#84ADB1', -- hsluv(201, 40, 68) z nvim/lua/dawid/lasbones.lua
   selection = '#37393B',
   comment = '#6C615B',
   blue = '#6099C0',
@@ -20,7 +20,7 @@ local lasbones = {
   foreground = palette.fg,
   background = BACKGROUND,
   cursor_fg = BACKGROUND,
-  cursor_bg = '#AED2B1',
+  cursor_bg = '#8FBBC0',
   cursor_border = BACKGROUND,
   selection_fg = palette.fg,
   selection_bg = palette.selection,
@@ -40,12 +40,45 @@ local colors = {
   muted = palette.comment,
 }
 
+-- Naklejka w prawym dolnym rogu jak w Doki Theme: wycięta postać na przezroczystym tle, przygaszona,
+-- żeby nie odciągała uwagi od kodu. Neovim ma przezroczyste tło, więc widać ją też pod kodem.
+-- Bez naklejki: STICKER = nil. Mocniej widoczna: wyższe opacity (1.0 = pełne kolory).
+local STICKER = {
+  file = 'stickers/kot.png', -- 351x431, ścieżka względem katalogu configu WezTerma
+  width = 175,
+  height = 215,
+  opacity = 0.2,
+  -- Stoi na pasku statusu Neovima: pod nim są linia poleceń, pasek zakładek i 4 px marginesu,
+  -- więc 3 wiersze w górę; te 4 px dołu naklejki chowają się pod paskiem. W wierszach, bo rozmiar
+  -- czcionki jest inny na macOS i Windowsie.
+  bottom_offset = 3,
+}
+
 function M.apply(config)
   config.font = wezterm.font('JetBrains Mono') -- wbudowana w WezTerm
   config.color_schemes = { ['lasbones'] = lasbones }
   config.color_scheme = 'lasbones'
   config.window_decorations = 'RESIZE'
   config.window_padding = { left = 8, right = 8, top = 8, bottom = 4 }
+
+  if STICKER then
+    -- Własne warstwy tła zastępują tło z motywu, więc pierwsza warstwa to jego kolor
+    config.background = {
+      { source = { Color = BACKGROUND }, width = '100%', height = '100%' },
+      {
+        source = { File = wezterm.config_dir .. '/' .. STICKER.file },
+        width = STICKER.width .. 'px',
+        height = STICKER.height .. 'px',
+        repeat_x = 'NoRepeat',
+        repeat_y = 'NoRepeat',
+        horizontal_align = 'Right',
+        horizontal_offset = '-8px', -- prawy margines okna, jak window_padding.right
+        vertical_align = 'Bottom',
+        vertical_offset = -STICKER.bottom_offset .. 'cell',
+        opacity = STICKER.opacity,
+      },
+    }
+  end
 
   config.use_fancy_tab_bar = false
   config.tab_bar_at_bottom = true
