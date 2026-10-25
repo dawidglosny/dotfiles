@@ -37,11 +37,17 @@ install_tools() {
   info "brew bundle"
   brew bundle --no-upgrade --file="$DOTFILES/Brewfile"
 
-  # Node może pochodzić z nvm albo z brew; prettierd trzeba doinstalować po każdej zmianie wersji Node
+  # Node może pochodzić z nvm albo z brew; prettierd trzeba doinstalować po każdej zmianie wersji Node.
+  # Node z instalatora .pkg ma globalny prefix /usr/local należący do roota: wtedy zamiast sudo
+  # instalujemy do ~/.local (binarka ląduje w ~/.local/bin, które ensure_path dodaje do PATH).
   if command -v npm >/dev/null; then
-    if ! command -v prettierd >/dev/null; then
-      info "npm install -g @fsouza/prettierd"
-      npm install -g @fsouza/prettierd
+    if ! command -v prettierd >/dev/null && [ ! -x "$HOME/.local/bin/prettierd" ]; then
+      local npm_args=(-g)
+      if [ ! -w "$(npm config get prefix)/lib/node_modules" ]; then
+        npm_args+=(--prefix "$HOME/.local")
+      fi
+      info "npm install ${npm_args[*]} @fsouza/prettierd"
+      npm install "${npm_args[@]}" @fsouza/prettierd
     fi
   else
     warn "Brak npm: zainstaluj Node (nvm albo 'brew install node'), potem 'npm install -g @fsouza/prettierd'"

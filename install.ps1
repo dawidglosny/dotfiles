@@ -32,6 +32,18 @@ function Link($Name, $Target) {
     Info "$Target -> $src"
 }
 
+function Test-Writable($Dir) {
+    try {
+        New-Item -ItemType Directory -Force $Dir | Out-Null
+        $probe = Join-Path $Dir ".write-test-$Stamp"
+        New-Item -ItemType File $probe | Out-Null
+        Remove-Item $probe
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 function Refresh-Path {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
                 [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -71,26 +83,34 @@ function Install-Tools {
     }
     Refresh-Path
 
+    # Gdy globalny prefix npm nie jest zapisywalny (np. Node zainstalowany dla wszystkich użytkowników),
+    # zamiast uprawnień administratora instalujemy do ~\.local\bin, które niżej trafia do PATH.
+    # Na Windowsie npm z --prefix kładzie binarki bezpośrednio w prefiksie, nie w podkatalogu bin.
+    $localBin = Join-Path $HOME '.local\bin'
+    $npmArgs = @('-g')
+    if (-not (Test-Writable (npm config get prefix))) {
+        $npmArgs += @('--prefix', $localBin)
+    }
     foreach ($pkg in @('tree-sitter-cli', '@fsouza/prettierd')) {
         $bin = ($pkg -split '/')[-1] -replace '-cli$', ''
-        if (-not (Get-Command $bin -ErrorAction SilentlyContinue)) {
-            Info "npm install -g $pkg"
-            npm install -g $pkg
+        if (-not (Get-Command $bin -ErrorAction SilentlyContinue) -and
+            -not (Test-Path (Join-Path $localBin "$bin.cmd"))) {
+            Info "npm install $npmArgs $pkg"
+            npm install @npmArgs $pkg
         }
     }
 
-    $claudeBin = Join-Path $HOME '.local\bin'
     if (-not (Get-Command claude -ErrorAction SilentlyContinue) -and
-        -not (Test-Path (Join-Path $claudeBin 'claude.exe'))) {
+        -not (Test-Path (Join-Path $localBin 'claude.exe'))) {
         Info 'Claude Code'
         Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
     }
 
-    # Claude Code ląduje w ~\.local\bin, które musi być w PATH użytkownika
+    # Claude Code (i ewentualnie pakiety npm) ląduje w ~\.local\bin, które musi być w PATH użytkownika
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    if (($userPath -split ';') -notcontains $claudeBin) {
-        [Environment]::SetEnvironmentVariable('Path', "$userPath;$claudeBin", 'User')
-        Info "$claudeBin dopisane do PATH użytkownika"
+    if (($userPath -split ';') -notcontains $localBin) {
+        [Environment]::SetEnvironmentVariable('Path', "$userPath;$localBin", 'User')
+        Info "$localBin dopisane do PATH użytkownika"
     }
     Refresh-Path
 }

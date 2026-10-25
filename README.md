@@ -44,6 +44,11 @@ na Windowsie) robi tylko linki do configów, bez instalowania narzędzi.
 Node na macOS nie jest instalowany, bo zakłada się nvm. Tauri CLI nie jest instalowane globalnie,
 bo projekty mają je w `devDependencies` (`npm run tauri dev`).
 
+prettierd i tree-sitter-cli (na Windowsie) idą przez `npm install -g`. Jeśli globalny katalog npm
+należy do roota lub administratora (np. Node z instalatora `.pkg` ma prefix `/usr/local`), skrypt
+nie używa `sudo`, tylko instaluje do katalogu użytkownika: `~/.local` na macOS (binarka w
+`~/.local/bin`) albo `%USERPROFILE%\.local\bin` na Windowsie. Oba katalogi skrypty dodają do PATH.
+
 ### Gdzie lądują configi
 
 | Config | macOS | Windows |
@@ -56,7 +61,7 @@ przenosi do kopii zapasowej `*.bak-<data>`.
 
 ### PATH na macOS
 
-Skrypt dopisuje `~/.local/bin` (Claude Code) do `~/.zprofile`, a rustup dopisuje `~/.cargo/env` do `~/.zshenv`.
+Skrypt dopisuje `~/.local/bin` (Claude Code, ewentualnie prettierd) do `~/.zprofile`, a rustup dopisuje `~/.cargo/env` do `~/.zshenv`.
 Musi to być `~/.zprofile` albo `~/.zshenv`, a nie `~/.zshrc`, bo `Ctrl+a a` uruchamia `zsh -lc claude`,
 a taki shell nie czyta `~/.zshrc`.
 
@@ -72,7 +77,7 @@ a taki shell nie czyta `~/.zshrc`.
 | Sytuacja | Co zrobić |
 |---|---|
 | aktualizacja wtyczek | `:Lazy update` w Neovimie, potem commit `nvim/lazy-lock.json` |
-| nowa wersja Node w nvm | `npm install -g @fsouza/prettierd` (`:Doctor` przypomni) |
+| nowa wersja Node w nvm | `./install.sh` albo `npm install -g @fsouza/prettierd` (`:Doctor` przypomni) |
 | nowy typ projektu albo inny układ okien | `wezterm/layouts.lua`, patrz [README WezTerma](wezterm/README.md#układy-projektów) |
 | nowy język (serwer LSP, parser) | patrz [README Neovima](nvim/README.md#dodanie-języka) |
 | nowe narzędzie systemowe | `Brewfile` i lista w `install.ps1` |
