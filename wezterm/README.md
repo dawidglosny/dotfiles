@@ -24,7 +24,7 @@ Instalacja jest w [głównym README](../README.md), a skróty w [ściądze](../C
 
 Projekt otwiera się jako osobny **workspace** w swoim katalogu. `●` na liście oznacza projekt już otwarty:
 wybranie go przełącza, a nie otwiera drugi raz. Workspace to odpowiednik sesji tmuxa.
-Przy zamkniętych projektach w nawiasie widać układ, z jakim się otworzą, np. `○ mini-launchpad  [tauri]`.
+Przy zamkniętych projektach w nawiasie widać układ, z jakim się otworzą, np. `○ moja-aplikacja  [tauri]`.
 
 ### Układy projektów
 
