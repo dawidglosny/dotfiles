@@ -1,4 +1,4 @@
--- Paleta motywu "lasbones": zenbones dark stark, tylko tekst w kolorze srebrnej folii aluminiowej
+-- Paleta motywu "custom": zenbones dark stark, tylko tekst w kolorze srebrnej folii aluminiowej
 -- zamiast chłodnej szarości zenbones.
 -- Tło, akcenty (rose, leaf, wood, water, blossom, sky) i wszystkie zasady motywu zostają z zenbones.
 -- Wszystkie odcienie tekstu (słowa kluczowe, funkcje, zmienne, napisy) liczą się z `fg`, więc kolor zmienia się tu:

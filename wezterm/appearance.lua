@@ -1,22 +1,22 @@
--- Wygląd: motyw lasbones (zenbones stark ze srebrnym tekstem), pasek zakładek na dole jak w tmuxie, status
+-- Wygląd: motyw custom (zenbones stark ze srebrnym tekstem), pasek zakładek na dole jak w tmuxie, status
 local wezterm = require 'wezterm'
 
 local M = {}
 
--- Motyw "lasbones" jak w Neovimie: zenbones dark stark z tekstem w kolorze srebrnej folii aluminiowej
--- (paleta w nvim/lua/dawid/lasbones.lua). Kolory z extras/wezterm/Zenbones_dark.toml w repo zenbones;
+-- Motyw "custom" jak w Neovimie: zenbones dark stark z tekstem w kolorze srebrnej folii aluminiowej
+-- (paleta w nvim/lua/dawid/palette.lua). Kolory z extras/wezterm/Zenbones_dark.toml w repo zenbones;
 -- tło stark (#171210, domyślny zenbones ma #1C1917), tekst srebrny zamiast #B4BDC3.
 local BACKGROUND = '#171210'
 
 local palette = {
-  fg = '#B7BFC7', -- hsluv(237, 13, 77) z nvim/lua/dawid/lasbones.lua
+  fg = '#B7BFC7', -- hsluv(237, 13, 77) z nvim/lua/dawid/palette.lua
   selection = '#37393B',
   comment = '#6C615B',
   blue = '#6099C0',
   orange = '#B77E64',
 }
 
-local lasbones = {
+local custom = {
   foreground = palette.fg,
   background = BACKGROUND,
   cursor_fg = BACKGROUND,
@@ -146,8 +146,8 @@ end
 
 function M.apply(config)
   config.font = wezterm.font('JetBrains Mono') -- wbudowana w WezTerm
-  config.color_schemes = { ['lasbones'] = lasbones }
-  config.color_scheme = 'lasbones'
+  config.color_schemes = { ['custom'] = custom }
+  config.color_scheme = 'custom'
   config.window_decorations = 'RESIZE' -- bez paska tytułu; okno przesuwa Cmd/Alt + przeciągnięcie (keys.lua)
   config.window_padding = { left = 8, right = 8, top = 8, bottom = 4 }
   -- Nowe okno w znakach, nie w pikselach, więc pasuje do czcionki na obu systemach (domyślnie 80x24)

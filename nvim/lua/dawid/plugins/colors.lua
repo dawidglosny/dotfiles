@@ -1,5 +1,5 @@
--- "lasbones": zenbones dark stark z tekstem w kolorze srebrnej folii (nvim/colors/lasbones.lua,
--- paleta w lua/dawid/lasbones.lua). WezTerm ma te same kolory w wezterm/appearance.lua.
+-- "custom": zenbones dark stark z tekstem w kolorze srebrnej folii (nvim/colors/custom.lua,
+-- paleta w lua/dawid/palette.lua). WezTerm ma te same kolory w wezterm/appearance.lua.
 -- Powrót do zwykłego zenbones: colorscheme "zenbones" z vim.g.zenbones = { darkness = "stark" }
 -- i paletą require("zenbones.palette").dark w apply_accents.
 --
@@ -35,7 +35,7 @@ local accents = {
 }
 
 local function apply_accents()
-    local palette = require("dawid.lasbones")
+    local palette = require("dawid.palette")
     for _, accent in ipairs(accents) do
         local hl = vim.tbl_extend("force", { fg = accent.shade(palette).hex }, accent.style)
         for _, group in ipairs(accent.groups) do
@@ -52,8 +52,8 @@ return {
     config = function()
         vim.o.background = "dark"
         -- Przezroczyste tło (jak u Primeagena): pod kodem widać tło WezTerma, czyli to samo
-        vim.g.lasbones = { transparent_background = true }
-        vim.api.nvim_create_autocmd("ColorScheme", { pattern = "lasbones", callback = apply_accents })
-        vim.cmd.colorscheme("lasbones")
+        vim.g.custom = { transparent_background = true }
+        vim.api.nvim_create_autocmd("ColorScheme", { pattern = "custom", callback = apply_accents })
+        vim.cmd.colorscheme("custom")
     end,
 }
