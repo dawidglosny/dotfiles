@@ -36,3 +36,8 @@ vim.opt.colorcolumn = "80"
 -- Nowe: plik zmieniony przez Claude Code wczytuje się sam po powrocie do bufora
 vim.opt.autoread = true
 vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter" }, { command = "checktime" })
+
+-- Nowe (z kickstart.nvim): skopiowany tekst krótko błyska, widać, co trafiło do schowka
+vim.api.nvim_create_autocmd("TextYankPost", {
+    callback = function() vim.hl.on_yank() end,
+})

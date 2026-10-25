@@ -13,7 +13,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 |---|---|
 | `init.lua` | ładuje `lua/dawid` |
 | `lua/dawid/init.lua` | kolejność ładowania; w VS Code kończy na skrótach, bez wtyczek |
-| `lua/dawid/set.lua` | opcje edytora (twoje z 2023 + `autoread` dla zmian od Claude'a) |
+| `lua/dawid/set.lua` | opcje edytora (twoje z 2023 + `autoread` dla zmian od Claude'a + podświetlenie skopiowanego tekstu) |
 | `lua/dawid/remap.lua` | skróty niezależne od wtyczek |
 | `lua/dawid/lazy.lua` | lazy.nvim, ładuje każdy plik z `plugins/` |
 | `lua/dawid/lsp.lua` | ustawienia serwerów LSP, skróty LSP, wygląd błędów |
@@ -35,6 +35,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, ukrywanie `.env` |
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` między oknami i panelami WezTerma |
 | `claude.lua` | claudecode.nvim | połączenie z Claude Code |
+| `kickstart.lua` | gitsigns, fidget, mini.surround | zmiany z gita przy liniach, postęp LSP, nawiasy i cudzysłowy wokół tekstu (podpatrzone w kickstart.nvim) |
 
 ## LSP i formatowanie
 
@@ -166,6 +167,7 @@ Historia cofania z `~/.vim/undodir` zostaje.
 | `Ctrl+e` / `Ctrl+p` / `Ctrl+n` | przewinięcie o linię / linia w górę / w dół | Harpoon / pliki / drzewo plików |
 | `Ctrl+c` w trybie wpisywania | przerwanie bez zdarzeń wyjścia z trybu | działa jak `Esc` |
 | `Q` | tryb Ex | wyłączony |
+| `gs` | `:sleep` | prefiks otaczania (mini.surround); natywne `s` zostaje |
 | `Ctrl+l` / `Ctrl+h` w netrw | odśwież listę / lista ukrytych | nawigacja; listę odświeża `:e .` |
 
 Wyniki szukania nie są podświetlane (`hlsearch = false`, jak u Primeagena).

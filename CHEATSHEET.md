@@ -153,6 +153,8 @@ Dwa leadery:
 | `spacja p` w zaznaczeniu | wklej, nie tracąc tego, co było w schowku |
 | `spacja d` | usuń bez nadpisywania schowka |
 | `spacja s` | zamień słowo pod kursorem w całym pliku |
+| `gsaiw"` | otocz słowo cudzysłowem (`gsa` + obiekt + znak, np. `gsaiw)`, w zaznaczeniu `gsa"`) |
+| `gsd"` / `gsr"'` | usuń cudzysłowy wokół / zamień `"` na `'` (działa też z `)`, `]`, `}`, `t` dla tagów) |
 | `spacja u` | drzewo historii zmian (undotree) |
 | `Ctrl+c` | wyjście z trybu wpisywania (jak `Esc`) |
 
@@ -163,6 +165,10 @@ Dwa leadery:
 | `Ctrl+h j k l` | między oknami Neovima i panelami WezTerma |
 | `Alt+h j k l` | zmiana rozmiaru okna |
 | `spacja g s` | git status (fugitive): `s` dodaje do commita, `cc` robi commit |
+| `]h` / `[h` | następna / poprzednia zmiana w pliku (znaczniki przy numerach linii) |
+| `spacja g p` / `spacja g r` | podgląd / cofnięcie zmiany pod kursorem |
+| `spacja g a` | dodaj zmianę pod kursorem do commita (drugi raz: wycofaj) |
+| `spacja g b` | kto i kiedy zmienił tę linię (blame) |
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |
 | `spacja t c` | pokaż / ukryj wartości w `.env` |
 | `:Doctor` | sprawdzenie całego configu |

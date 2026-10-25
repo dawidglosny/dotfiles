@@ -63,6 +63,7 @@ return {
                 { "<leader>r", group = "refactor", mode = "x" },
                 { "<leader>b", group = "bufory" },
                 { "<leader>t", group = "przełączniki" },
+                { "gs", group = "otaczanie (surround)", mode = { "n", "x" } },
             },
         },
     },
