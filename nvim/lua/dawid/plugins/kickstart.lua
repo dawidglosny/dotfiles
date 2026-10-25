@@ -16,6 +16,9 @@ return {
                 map("<leader>gr", gs.reset_hunk, "Cofnij zmianę")
                 map("<leader>ga", gs.stage_hunk, "Dodaj zmianę do commita (stage / unstage)")
                 map("<leader>gb", gs.blame_line, "Kto i kiedy zmienił tę linię")
+                -- Cofnięcie zmienia tylko bufor: nic nie jest zapisane, dopóki nie zrobisz :w, a u cofa
+                map("<leader>gR", gs.reset_buffer, "Cofnij wszystkie zmiany w pliku")
+                map("<leader>gq", function() gs.setqflist("all") end, "Wszystkie zmiany w repo (quickfix)")
             end,
         },
     },

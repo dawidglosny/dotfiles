@@ -30,6 +30,12 @@ vim.lsp.config("jsonls", {
 
 vim.diagnostic.config({
     virtual_text = true,
+    -- ]d / [d od razu pokazują okienko z pełnym komunikatem błędu (pomysł z configu TJ DeVriesa)
+    jump = {
+        on_jump = function(diagnostic, bufnr)
+            if diagnostic then vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false }) end
+        end,
+    },
     signs = {
         text = {
             [vim.diagnostic.severity.ERROR] = "E",

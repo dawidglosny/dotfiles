@@ -135,7 +135,7 @@ Dwa leadery:
 | `spacja v r n` | zmiana nazwy | F2 |
 | `spacja v c a` | szybka poprawka | `Cmd+.` |
 | `spacja v d` | pokaż błąd pod kursorem | |
-| `]d` / `[d` | następny / poprzedni błąd | F8 |
+| `]d` / `[d` | następny / poprzedni błąd, od razu z okienkiem pełnego komunikatu | F8 |
 | `spacja x x` | lista wszystkich błędów | Problems |
 | `spacja f` | formatuj (i tak formatuje się przy zapisie) | |
 | `Ctrl+h` (w trybie wpisywania) | podpowiedź sygnatury | |
@@ -169,6 +169,8 @@ Dwa leadery:
 | `spacja g p` / `spacja g r` | podgląd / cofnięcie zmiany pod kursorem |
 | `spacja g a` | dodaj zmianę pod kursorem do commita (drugi raz: wycofaj) |
 | `spacja g b` | kto i kiedy zmienił tę linię (blame) |
+| `spacja g R` | cofnij wszystkie zmiany w pliku do ostatniego commita (tylko w buforze: `u` przywraca, `:w` zapisuje) |
+| `spacja g q` | lista wszystkich zmian w repo, także w nieotwartych plikach; Enter skacze, `]q` / `[q` dalej |
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |
 | `spacja t c` | pokaż / ukryj wartości w `.env` |
 | `:Doctor` | sprawdzenie całego configu |
