@@ -12,7 +12,7 @@ Instalacja jest w [głównym README](../README.md), a skróty w [ściądze](../C
 | `wezterm.lua` | punkt wejścia: ustawienia globalne i składanie modułów |
 | `platform.lua` | **wszystkie różnice macOS / Windows**: shell, czcionka, klawisz Alt, uruchamianie komend z pełnym PATH |
 | `appearance.lua` | motyw lasbones: zenbones dark stark z morskim tekstem (ten sam co w Neovimie), pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera, naklejka w prawym dolnym rogu |
-| `stickers/` | obrazki naklejek (PNG z przezroczystym tłem); wybór, rozmiar i przezroczystość w `STICKER` w `appearance.lua`. Grafikę na jednolitym tle zamienia w naklejkę `python3 wezterm/stickers/cut.py obrazek.png wezterm/stickers/nowa.png` |
+| `stickers/` | obrazki naklejek i `cut.py`, który robi naklejkę z grafiki na jednolitym tle, patrz [Naklejka](#naklejka) |
 | `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem |
 | `projects.lua` | lista projektów (`Ctrl+a f`), wybór i budowanie układów |
 | `layouts.lua` | szablony układów: `tauri`, `rust`, `node`, `default` |
@@ -88,6 +88,33 @@ a tylko `Ctrl+h` przechodzi do kodu.
 działa nawet w WezTermie uruchomionym z Docka, który ma tylko systemowy PATH. Taki shell czyta
 `~/.zprofile` i `~/.zshenv`, ale **nie** `~/.zshrc`. Ścieżki potrzebne komendom z układów muszą więc
 być w tych dwóch plikach.
+
+## Naklejka
+
+W prawym dolnym rogu, nad paskiem statusu Neovima, jest przygaszona naklejka jak w Doki Theme. To warstwa
+tła WezTerma, a Neovim ma przezroczyste tło, więc widać ją też pod kodem. Ustawienia są w tabeli `STICKER`
+w `appearance.lua`:
+
+| Pole | Znaczenie |
+|---|---|
+| `file` | obrazek względem katalogu configu, np. `stickers/kot.png` |
+| `width`, `height` | rozmiar w pikselach; zachowaj proporcje obrazka |
+| `opacity` | 0.2 subtelnie, 1.0 pełne kolory |
+| `bottom_offset` | ile wierszy nad dołem okna (3 = nad paskiem statusu Neovima) |
+
+`STICKER = nil` wyłącza naklejkę. Po zmianie `Ctrl+a R`.
+
+Nowa naklejka musi być PNG z przezroczystym tłem. Gotowe takie pliki wystarczy wrzucić do `stickers/`.
+Grafikę na jednolitym tle (np. postać na szarym tle) zamienia w naklejkę skrypt:
+
+```sh
+python3 wezterm/stickers/cut.py obrazek.png wezterm/stickers/nowa.png
+```
+
+Skrypt sam wykrywa kolor tła, usuwa je od krawędzi (kolor tła w środku postaci zostaje), wygładza brzegi,
+przycina obrazek do postaci i zmniejsza go do 450 px na dłuższym boku. Na koniec wypisuje `width` i `height`
+do `STICKER`. Nie potrzebuje żadnych bibliotek, ale czyta tylko PNG RGB/RGBA 8 bit (JPG najpierw
+przekonwertuj, np. `sips -s format png obrazek.jpg --out obrazek.png`) i nie nadaje się do zdjęć.
 
 ## Zmienione domyślne zachowania
 
