@@ -202,6 +202,7 @@ Otwiera się po `nvim .`, `-` i `spacja p v`. Zmieniasz tekst, a `:w` wykonuje z
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |
 | `spacja t c` | pokaż / ukryj wartości w `.env` |
 | `nvim` (bez pliku) | ekran startowy: wpisz kilka liter albo cyfrę z Harpoona, Enter otwiera |
+| `:Hardtime toggle` | wyłącz / włącz podpowiedzi krótszych ruchów (np. „Use D instead of d$”) |
 | `:Doctor` | sprawdzenie całego configu |
 | `:FormatToggle` | wyłącz / włącz formatowanie przy zapisie |
 | `:Mason`, `:Lazy` | serwery LSP, wtyczki |

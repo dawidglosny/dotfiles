@@ -35,6 +35,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `ui.lua` | neo-tree, lualine, which-key | drzewo plików, pasek statusu, podpowiedzi skrótów |
 | `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, ukrywanie `.env` |
 | `oil.lua` | oil.nvim | katalog jako bufor tekstowy zamiast netrw: zmiana nazwy to edycja linii, `dd` usuwa, `:w` zapisuje |
+| `hardtime.lua` | hardtime.nvim | podpowiada krótsze ruchy (np. `5j` zamiast `jjjjj`, `D` zamiast `d$`); niczego nie blokuje |
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` między oknami i panelami WezTerma |
 | `claude.lua` | claudecode.nvim | połączenie z Claude Code |
 | `starter.lua` | mini.starter | ekran startowy po samym `nvim`: data i godzina, statystyki (git, sesje Claude Code, wtyczki i czas startu), Harpoon, ostatnie pliki, akcje, losowy cytat |
