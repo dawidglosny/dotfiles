@@ -52,7 +52,21 @@ return {
                 lualine_b = { "branch", "diff", "diagnostics" },
                 lualine_c = { { "filename", path = 1 } },
                 lualine_x = { "filetype" },
-                lualine_y = { "progress" },
+                lualine_y = {
+                    -- Serwery LSP podłączone do pliku; puste = brak podpowiedzi (np. rust-analyzer bez cargo w PATH)
+                    function()
+                        local names = {}
+                        for _, client in ipairs(vim.lsp.get_clients({ bufnr = 0 })) do
+                            table.insert(names, client.name)
+                        end
+                        return #names > 0 and "\u{f013} " .. table.concat(names, ", ") or ""
+                    end,
+                    -- Ikona, gdy Claude Code jest połączony z Neovimem (widzi plik i zaznaczenie)
+                    function()
+                        local ok, claude = pcall(require, "claudecode")
+                        return ok and claude.is_claude_connected() and "\u{f06a9} Claude" or ""
+                    end,
+                },
                 lualine_z = { "location" },
             },
             -- Pasek otwartych plików na górze, jak karty w VS Code.
