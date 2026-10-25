@@ -83,9 +83,11 @@ a tylko `Ctrl+h` przechodzi do kodu.
 
 ## Claude Code w panelu
 
-`Ctrl+a a` otwiera Claude Code po prawej stronie, w katalogu bieżącego panelu. Komenda idzie przez
-`platform.shell_command`, czyli przez shell logowania (`zsh -lc` / `pwsh -Command`). Dzięki temu Claude
-działa nawet w WezTermie uruchomionym z Docka, który ma tylko systemowy PATH. Taki shell czyta
+`Ctrl+a a` otwiera Claude Code po prawej stronie, w katalogu bieżącego panelu. Gdy Claude już jest w zakładce,
+ten sam skrót przechodzi do niego, a w Claudzie wraca do panelu, z którego przyszedłeś, więc nie otwiera
+drugiego. Claude'a rozpoznaje po procesie (natywny instalator uruchamia plik `.../claude/versions/<wersja>`).
+Komenda idzie przez `platform.shell_command`, czyli przez shell logowania (`zsh -lc` / `pwsh -Command`).
+Dzięki temu Claude działa nawet w WezTermie uruchomionym z Docka, który ma tylko systemowy PATH. Taki shell czyta
 `~/.zprofile` i `~/.zshenv`, ale **nie** `~/.zshrc`. Ścieżki potrzebne komendom z układów muszą więc
 być w tych dwóch plikach.
 

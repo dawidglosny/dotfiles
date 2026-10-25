@@ -34,6 +34,51 @@ local function split_nav(key, direction)
   }
 end
 
+-- ─── Leader a: Claude Code obok, jak przełącznik ───
+-- Bez Claude'a w zakładce: otwiera go po prawej. Jest, a jesteś gdzie indziej: przechodzi do niego.
+-- Jesteś w nim: wraca do panelu, z którego przyszedłeś. Dzięki temu nigdy nie otworzy drugiego.
+
+-- Natywny instalator uruchamia plik ~/.local/share/claude/versions/<wersja>, więc nazwa procesu to numer
+-- wersji, a nie "claude". Rozpoznajemy go po ścieżce albo po komendzie (argv[1]).
+local function is_claude(pane)
+  local info = pane:get_foreground_process_info()
+  if not info then return false end
+  local exe = (info.executable or ''):gsub('\\', '/')
+  local cmd = ((info.argv or {})[1] or ''):gsub('\\', '/')
+  return exe:find('/claude/', 1, true) ~= nil or exe:match('/claude[^/]*$') ~= nil or cmd:match('claude[^/]*$') ~= nil
+end
+
+local function toggle_claude(window, pane)
+  local tab = pane:tab()
+  local key = tostring(tab:tab_id())
+  local back = wezterm.GLOBAL.claude_back or {}
+
+  if is_claude(pane) then
+    for _, p in ipairs(tab:panes()) do
+      if tostring(p:pane_id()) == back[key] then
+        p:activate()
+        return
+      end
+    end
+    window:perform_action(act.ActivatePaneDirection 'Left', pane)
+    return
+  end
+
+  back[key] = tostring(pane:pane_id())
+  wezterm.GLOBAL.claude_back = back
+  for _, p in ipairs(tab:panes()) do
+    if is_claude(p) then
+      p:activate()
+      return
+    end
+  end
+  window:perform_action(act.SplitPane {
+    direction = 'Right',
+    size = { Percent = 40 },
+    command = { args = platform.shell_command('claude') },
+  }, pane)
+end
+
 -- Leader u: wybór URL-a z ekranu i otwarcie w przeglądarce
 local open_url = act.QuickSelectArgs {
   label = 'otwórz URL',
@@ -62,15 +107,11 @@ function M.apply(config)
     { key = 's', mods = 'LEADER', action = act.ShowLauncherArgs { flags = 'FUZZY|WORKSPACES' } },
     { key = 'Tab', mods = 'LEADER', action = act.SwitchWorkspaceRelative(1) },
 
-    -- Claude Code w panelu po prawej, w katalogu bieżącego projektu
+    -- Claude Code w panelu po prawej, w katalogu bieżącego projektu; drugie wciśnięcie przełącza, nie dokłada
     {
       key = 'a',
       mods = 'LEADER',
-      action = act.SplitPane {
-        direction = 'Right',
-        size = { Percent = 40 },
-        command = { args = platform.shell_command('claude') },
-      },
+      action = wezterm.action_callback(toggle_claude),
     },
 
     -- Panele
