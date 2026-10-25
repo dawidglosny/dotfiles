@@ -10,6 +10,7 @@ end
 
 require("dawid.lazy")
 require("dawid.lsp")
+require("dawid.sticker")
 
 -- Raport z lua/dawid/health.lua
 vim.api.nvim_create_user_command("Doctor", "checkhealth dawid", { desc = "Sprawdź cały config" })

@@ -5,7 +5,7 @@
 Kolor tła jest brany z pasów przy górnej i bocznych krawędziach, a tło usuwane wypełnianiem od krawędzi,
 więc kolor tła w środku postaci (np. oczy podobne do tła) zostaje. Działa dla grafik na jednolitym albo lekko
 teksturowanym tle, nie dla zdjęć. Bez zewnętrznych bibliotek: czyta i zapisuje PNG samodzielnie (RGB i RGBA, 8 bit).
-Na koniec wypisuje rozmiar do STICKER w wezterm/appearance.lua.
+Plik zapisany w wezterm/stickers/ od razu pojawia się w :Sticker w Neovimie.
 """
 import collections
 import struct
@@ -156,7 +156,7 @@ def main():
     rows, w, h = shrink(rows, w, h)
     write_png(dst, w, h, rows)
     print(f"zapisano {dst}: {w}x{h}")
-    print(f"w STICKER: width = {w // 2}, height = {h // 2}")
+    print("wybór w Neovimie: :Sticker")
 
 
 if __name__ == "__main__":

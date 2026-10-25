@@ -218,5 +218,6 @@ Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezap
 | `:Fidget history` | wcześniejsze powiadomienia (okienka w prawym górnym rogu znikają po kilku sekundach) |
 | `:Hardtime toggle` | wyłącz / włącz podpowiedzi krótszych ruchów (np. „Use D instead of d$”) |
 | `:Doctor` | sprawdzenie całego configu |
+| `:Sticker` | zmiana naklejki w prawym dolnym rogu WezTerma; `:Sticker kot` od razu (Tab podpowiada), `:Sticker none` wyłącza |
 | `:FormatToggle` | wyłącz / włącz formatowanie przy zapisie |
 | `:Mason`, `:Lazy` | serwery LSP, wtyczki |

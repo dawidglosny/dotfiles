@@ -42,17 +42,77 @@ local colors = {
 
 -- Naklejka w prawym dolnym rogu jak w Doki Theme: wycięta postać na przezroczystym tle, przygaszona,
 -- żeby nie odciągała uwagi od kodu. Neovim ma przezroczyste tło, więc widać ją też pod kodem.
--- Bez naklejki: STICKER = nil. Mocniej widoczna: wyższe opacity (1.0 = pełne kolory).
+-- Zmiana: :Sticker w Neovimie. Wybór trafia do stickers/.current (poza gitem).
+-- Bez naklejki na stałe: STICKER = nil. Mocniej widoczna: wyższe opacity (1.0 = pełne kolory).
 local STICKER = {
-  file = 'stickers/kot.png', -- 351x431, ścieżka względem katalogu configu WezTerma
-  width = 175,
-  height = 215,
+  dir = wezterm.config_dir .. '/stickers',
+  default = 'kot.png', -- gdy :Sticker jeszcze nic nie wybrał
+  height = 215, -- szerokość wynika z proporcji obrazka
   opacity = 0.2,
   -- Stoi na pasku statusu Neovima: pod nim są linia poleceń, pasek zakładek i 4 px marginesu,
   -- więc 3 wiersze w górę; te 4 px dołu naklejki chowają się pod paskiem. W wierszach, bo rozmiar
   -- czcionki jest inny na macOS i Windowsie.
   bottom_offset = 3,
 }
+local STICKER_STATE = STICKER and STICKER.dir .. '/.current'
+local NO_STICKER = 'none'
+
+-- Szerokość i wysokość z nagłówka PNG (IHDR zaczyna się na 17. bajcie)
+local function png_size(path)
+  local f = io.open(path, 'rb')
+  if not f then return nil end
+  local header = f:read(24)
+  f:close()
+  if not header or #header < 24 or header:sub(2, 4) ~= 'PNG' then return nil end
+  return string.unpack('>I4I4', header, 17)
+end
+
+-- Nazwa pliku wybranej naklejki albo nil (wyłączona albo plik zniknął)
+local function current_sticker()
+  local f = io.open(STICKER_STATE, 'r')
+  local chosen = f and f:read('l') or STICKER.default
+  if f then f:close() end
+  if chosen == NO_STICKER or not png_size(STICKER.dir .. '/' .. chosen) then return nil end
+  return chosen
+end
+
+local function sticker_layer(file)
+  local path = STICKER.dir .. '/' .. file
+  local w, h = png_size(path)
+  return {
+    source = { File = path },
+    width = math.floor(STICKER.height * w / h) .. 'px',
+    height = STICKER.height .. 'px',
+    repeat_x = 'NoRepeat',
+    repeat_y = 'NoRepeat',
+    horizontal_align = 'Right',
+    horizontal_offset = '-8px', -- prawy margines okna, jak window_padding.right
+    vertical_align = 'Bottom',
+    vertical_offset = -STICKER.bottom_offset .. 'cell',
+    opacity = STICKER.opacity,
+  }
+end
+
+-- :Sticker w Neovimie (nvim/lua/dawid/sticker.lua) wysyła nazwę pliku jako zmienną użytkownika "sticker"
+-- (OSC 1337 SetUserVar, jak IS_NVIM ze smart-splits). Zapis do stickers/.current i przeładowanie configu
+-- zmienia naklejkę we wszystkich oknach i zostaje po restarcie. Po # jest znacznik czasu, żeby każde
+-- wywołanie zmieniało wartość zmiennej, także przy powrocie do tej samej naklejki.
+if STICKER then
+  wezterm.on('user-var-changed', function(window, _, name, raw)
+    if name ~= 'sticker' then return end
+    local value = raw:match('^[^#]*')
+    local valid = value == NO_STICKER or (value:match('^[^/\\]+%.png$') and png_size(STICKER.dir .. '/' .. value))
+    if not valid then
+      window:toast_notification('WezTerm', 'Nie ma naklejki ' .. value, nil, 3000)
+      return
+    end
+    local f = io.open(STICKER_STATE, 'w')
+    if not f then return end
+    f:write(value, '\n')
+    f:close()
+    wezterm.reload_configuration()
+  end)
+end
 
 function M.apply(config)
   config.font = wezterm.font('JetBrains Mono') -- wbudowana w WezTerm
@@ -61,22 +121,12 @@ function M.apply(config)
   config.window_decorations = 'RESIZE'
   config.window_padding = { left = 8, right = 8, top = 8, bottom = 4 }
 
-  if STICKER then
+  local sticker = STICKER and current_sticker()
+  if sticker then
     -- Własne warstwy tła zastępują tło z motywu, więc pierwsza warstwa to jego kolor
     config.background = {
       { source = { Color = BACKGROUND }, width = '100%', height = '100%' },
-      {
-        source = { File = wezterm.config_dir .. '/' .. STICKER.file },
-        width = STICKER.width .. 'px',
-        height = STICKER.height .. 'px',
-        repeat_x = 'NoRepeat',
-        repeat_y = 'NoRepeat',
-        horizontal_align = 'Right',
-        horizontal_offset = '-8px', -- prawy margines okna, jak window_padding.right
-        vertical_align = 'Bottom',
-        vertical_offset = -STICKER.bottom_offset .. 'cell',
-        opacity = STICKER.opacity,
-      },
+      sticker_layer(sticker),
     }
   end
 

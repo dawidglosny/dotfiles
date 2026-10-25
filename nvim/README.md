@@ -21,6 +21,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `lua/dawid/health.lua` | `:Doctor` |
 | `lua/dawid/vscode.lua` | skróty dla rozszerzenia VSCode Neovim |
 | `lua/dawid/quotes.lua` | cytaty na ekranie startowym; dopisuj własne |
+| `lua/dawid/sticker.lua` | `:Sticker`, zmiana naklejki w WezTermie |
 | `lua/dawid/plugins/*.lua` | jedna wtyczka (albo grupa) na plik |
 | `lazy-lock.json` | dokładne wersje wtyczek, commitowane razem z configiem |
 
@@ -76,6 +77,7 @@ przez `wezterm cli`. Drugą połowę obsługuje WezTerm, patrz [README WezTerma]
 - smart-splits jest **przypięty do v2** (`v2.1.1-final`). W v3 obsługa WezTerma przeszła do osobnej, jeszcze
   niestabilnej wtyczki `backend-wezterm`, a bez niej `Ctrl+l` na krawędzi Neovima zawija kursor zamiast
   przejść do panelu. `:Doctor` sprawdza, czy integracja jest aktywna.
+- `:Sticker` zmienia naklejkę w rogu WezTerma, patrz [README WezTerma](../wezterm/README.md#naklejka).
 
 ### Claude Code
 

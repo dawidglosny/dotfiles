@@ -92,19 +92,27 @@ być w tych dwóch plikach.
 ## Naklejka
 
 W prawym dolnym rogu, nad paskiem statusu Neovima, jest przygaszona naklejka jak w Doki Theme. To warstwa
-tła WezTerma, a Neovim ma przezroczyste tło, więc widać ją też pod kodem. Ustawienia są w tabeli `STICKER`
-w `appearance.lua`:
+tła WezTerma, a Neovim ma przezroczyste tło, więc widać ją też pod kodem.
+
+**Zmiana naklejki** w Neovimie: `:Sticker` (albo `:sticker`) pokazuje listę plików `stickers/*.png` i „bez
+naklejki”. `:Sticker kot` wybiera od razu (Tab podpowiada nazwy), `:Sticker none` wyłącza. Neovim wysyła
+nazwę do WezTerma jako zmienną użytkownika `sticker` (OSC 1337, jak `IS_NVIM` ze smart-splits), a WezTerm
+zapisuje wybór w `stickers/.current` (poza gitem) i przeładowuje config. Zmiana działa od razu we wszystkich
+oknach i zostaje po restarcie.
+
+Ustawienia są w tabeli `STICKER` w `appearance.lua`:
 
 | Pole | Znaczenie |
 |---|---|
-| `file` | obrazek względem katalogu configu, np. `stickers/kot.png` |
-| `width`, `height` | rozmiar w pikselach; zachowaj proporcje obrazka |
+| `default` | naklejka, gdy w palecie jeszcze nic nie wybrano |
+| `height` | wysokość w pikselach; szerokość wynika z proporcji obrazka |
 | `opacity` | 0.2 subtelnie, 1.0 pełne kolory |
 | `bottom_offset` | ile wierszy nad dołem okna (3 = nad paskiem statusu Neovima) |
 
-`STICKER = nil` wyłącza naklejkę. Po zmianie `Ctrl+a R`.
+`STICKER = nil` wyłącza naklejki całkowicie (`:Sticker` wtedy nic nie zmienia). Po zmianie `Ctrl+a R`.
 
-Nowa naklejka musi być PNG z przezroczystym tłem. Gotowe takie pliki wystarczy wrzucić do `stickers/`.
+Nowa naklejka musi być PNG z przezroczystym tłem. Gotowe takie pliki wystarczy wrzucić do `stickers/`,
+od razu pojawią się na liście w `:Sticker`.
 Grafikę na jednolitym tle (np. postać na szarym tle) zamienia w naklejkę skrypt:
 
 ```sh
@@ -112,8 +120,7 @@ python3 wezterm/stickers/cut.py obrazek.png wezterm/stickers/nowa.png
 ```
 
 Skrypt sam wykrywa kolor tła, usuwa je od krawędzi (kolor tła w środku postaci zostaje), wygładza brzegi,
-przycina obrazek do postaci i zmniejsza go do 450 px na dłuższym boku. Na koniec wypisuje `width` i `height`
-do `STICKER`. Nie potrzebuje żadnych bibliotek, ale czyta tylko PNG RGB/RGBA 8 bit (JPG najpierw
+przycina obrazek do postaci i zmniejsza go do 450 px na dłuższym boku. Nie potrzebuje żadnych bibliotek, ale czyta tylko PNG RGB/RGBA 8 bit (JPG najpierw
 przekonwertuj, np. `sips -s format png obrazek.jpg --out obrazek.png`) i nie nadaje się do zdjęć.
 
 ## Zmienione domyślne zachowania
