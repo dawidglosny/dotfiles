@@ -186,6 +186,19 @@ Otwiera się po `nvim .`, `-` i `spacja p v`. Zmieniasz tekst, a `:w` wykonuje z
 | `spacja u` | drzewo historii zmian (undotree) |
 | `Ctrl+c` | wyjście z trybu wpisywania (jak `Esc`) |
 
+### Otwarte pliki (karty) i okna
+
+Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezapisane zmiany).
+
+| Skrót | Co robi | VS Code |
+|---|---|---|
+| `Ctrl+6` | poprzedni plik i z powrotem (`:b#`, jeśli `Ctrl+6` nie działa) | `Ctrl+Tab` |
+| `]b` / `[b` | następny / poprzedni plik na pasku | |
+| `spacja p b` | lista otwartych plików z wyszukiwaniem | |
+| `spacja b d` | zamknij plik (z niezapisanymi zmianami odmawia) | `Cmd+W` |
+| `Ctrl+w v` / `:vsplit plik` | podział: drugi plik obok (w telescope `Ctrl+v`, w oil `Ctrl+s`) | Split Editor |
+| `Ctrl+w q` | zamknij okno (plik zostaje otwarty w tle) | |
+
 ### Okna i reszta
 
 | Skrót | Co robi |

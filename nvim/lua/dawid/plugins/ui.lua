@@ -23,8 +23,7 @@ return {
                 desc = "Drzewo plików",
             },
             { "<leader>e", "<cmd>Neotree focus<cr>", desc = "Przejdź do drzewa plików" },
-            { "<leader>bf", "<cmd>Neotree buffers reveal float<cr>", desc = "Otwarte bufory" },
-            { "<leader>gt", "<cmd>Neotree git_status float<cr>", desc = "Zmienione pliki (git)" },
+            { "<leader>bf", "<cmd>Neotree buffers reveal float<cr>", desc = "Otwarte bufory" },            { "<leader>gt", "<cmd>Neotree git_status float<cr>", desc = "Zmienione pliki (git)" },
         },
         opts = {
             close_if_last_window = true,
@@ -55,6 +54,17 @@ return {
                 lualine_x = { "filetype" },
                 lualine_y = { "progress" },
                 lualine_z = { "location" },
+            },
+            -- Pasek otwartych plików na górze, jak karty w VS Code.
+            -- ]b / [b następny / poprzedni, Ctrl+6 poprzedni i z powrotem, spacja b d zamyka
+            tabline = {
+                lualine_a = {
+                    {
+                        "buffers",
+                        symbols = { modified = " ●", alternate_file = "", directory = "" },
+                        filetype_names = { oil = "oil", ministarter = "start", TelescopePrompt = "Telescope" },
+                    },
+                },
             },
         },
     },

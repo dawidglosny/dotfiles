@@ -32,7 +32,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `harpoon.lua` | harpoon 2 | 4 przypięte pliki pod `Alt+1–4` |
 | `lsp.lua` | mason, mason-lspconfig, nvim-lspconfig, SchemaStore, conform, blink.cmp | serwery językowe, formatowanie, podpowiedzi |
 | `treesitter.lua` | nvim-treesitter (`main`), textobjects, context | składnia, `daf` / `cif`, przyklejony nagłówek funkcji |
-| `ui.lua` | neo-tree, lualine, which-key | drzewo plików, pasek statusu, podpowiedzi skrótów |
+| `ui.lua` | neo-tree, lualine, which-key | drzewo plików, pasek statusu i pasek otwartych plików na górze, podpowiedzi skrótów |
 | `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, ukrywanie `.env` |
 | `oil.lua` | oil.nvim | katalog jako bufor tekstowy zamiast netrw: zmiana nazwy to edycja linii, `dd` usuwa, `:w` zapisuje |
 | `hardtime.lua` | hardtime.nvim | podpowiada krótsze ruchy (np. `5j` zamiast `jjjjj`, `D` zamiast `d$`); niczego nie blokuje |

@@ -37,6 +37,19 @@ vim.keymap.set("n", "<leader>j", "<cmd>lprev<CR>zz")
 vim.keymap.set("n", "<leader>s", [[:%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>]])
 vim.keymap.set("n", "<leader>x", "<cmd>!chmod +x %<CR>", { silent = true })
 
+-- Zamyka bieżący plik (jak zamknięcie karty w VS Code); okno zostaje z poprzednim plikiem.
+-- Z niezapisanymi zmianami odmawia: najpierw :w albo :e! żeby je porzucić.
+vim.keymap.set("n", "<leader>bd", function()
+    local buf = vim.api.nvim_get_current_buf()
+    if vim.bo[buf].modified then
+        vim.notify("Plik ma niezapisane zmiany: :w zapisuje, :e! porzuca", vim.log.levels.WARN)
+        return
+    end
+    vim.cmd("bprevious")
+    if vim.api.nvim_get_current_buf() == buf then vim.cmd("enew") end
+    vim.cmd("bdelete " .. buf)
+end, { desc = "Zamknij plik" })
+
 -- Szybki dostęp do configu
 vim.keymap.set("n", "<leader>vpp", function()
     vim.cmd.edit(vim.fn.stdpath("config") .. "/lua/dawid/plugins")

@@ -26,6 +26,9 @@ map("n", "<leader>f", action("editor.action.formatDocument"))
 map("n", "]d", action("editor.action.marker.next"))
 map("n", "[d", action("editor.action.marker.prev"))
 
+-- Karty
+map("n", "<leader>bd", action("workbench.action.closeActiveEditor"))
+
 -- Git, błędy
 map("n", "<leader>gs", action("workbench.view.scm"))
 map("n", "<leader>xx", action("workbench.actions.view.problems"))
