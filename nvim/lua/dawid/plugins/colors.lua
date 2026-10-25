@@ -1,5 +1,7 @@
--- Zenbones, ciemny, wariant "stark" (najciemniejsze tło). WezTerm ma ten sam motyw z tym samym tłem:
--- BACKGROUND w wezterm/appearance.lua. lush jest potrzebny do wariantów takich jak stark.
+-- "lasbones": zenbones dark stark z tekstem w odcieniu leśnej zieleni (nvim/colors/lasbones.lua,
+-- paleta w lua/dawid/lasbones.lua). WezTerm ma te same kolory w wezterm/appearance.lua.
+-- Powrót do zwykłego zenbones: colorscheme "zenbones" z vim.g.zenbones = { darkness = "stark" }
+-- i paletą require("zenbones.palette").dark w apply_accents.
 --
 -- Zenbones różnicuje kod odcieniami szarości i grubością, ale różnice są małe: słowa kluczowe i funkcje
 -- mają ten sam odcień co tekst (kluczowe tylko pogrubione), a funkcje niewiele różnią się od zmiennych.
@@ -25,7 +27,7 @@ local accents = {
             "@lsp.type.macro" },
     },
     {
-        shade = function(p) return p.bg_stark.li(66) end,
+        shade = function(p) return p.bg.li(66) end,
         style = {},
         groups = { "Type", "@type", "@type.builtin", "@type.definition", "@lsp.type.type", "@lsp.type.class",
             "@lsp.type.interface", "@lsp.type.struct", "@lsp.type.enum", "@lsp.type.typeParameter" },
@@ -33,7 +35,7 @@ local accents = {
 }
 
 local function apply_accents()
-    local palette = require("zenbones.palette").dark
+    local palette = require("dawid.lasbones")
     for _, accent in ipairs(accents) do
         local hl = vim.tbl_extend("force", { fg = accent.shade(palette).hex }, accent.style)
         for _, group in ipairs(accent.groups) do
@@ -49,12 +51,9 @@ return {
     priority = 1000,
     config = function()
         vim.o.background = "dark"
-        vim.g.zenbones = {
-            darkness = "stark",
-            -- Przezroczyste tło (jak u Primeagena): pod kodem widać tło WezTerma, czyli to samo
-            transparent_background = true,
-        }
-        vim.api.nvim_create_autocmd("ColorScheme", { pattern = "zenbones", callback = apply_accents })
-        vim.cmd.colorscheme("zenbones")
+        -- Przezroczyste tło (jak u Primeagena): pod kodem widać tło WezTerma, czyli to samo
+        vim.g.lasbones = { transparent_background = true }
+        vim.api.nvim_create_autocmd("ColorScheme", { pattern = "lasbones", callback = apply_accents })
+        vim.cmd.colorscheme("lasbones")
     end,
 }

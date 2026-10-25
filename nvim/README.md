@@ -12,6 +12,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | Plik | Za co odpowiada |
 |---|---|
 | `init.lua` | ładuje `lua/dawid` |
+| `colors/lasbones.lua` | własny wariant motywu zenbones (zielony tekst) |
 | `lua/dawid/init.lua` | kolejność ładowania; w VS Code kończy na skrótach, bez wtyczek |
 | `lua/dawid/set.lua` | opcje edytora (twoje z 2023 + `autoread` dla zmian od Claude'a + podświetlenie skopiowanego tekstu) |
 | `lua/dawid/remap.lua` | skróty niezależne od wtyczek |
@@ -27,7 +28,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 
 | Plik | Wtyczki | Po co |
 |---|---|---|
-| `colors.lua` | zenbones + lush (dark, `stark`, przezroczyste tło) | motyw, ten sam co w WezTermie; słowa kluczowe, funkcje i typy z mocniej rozsuniętymi odcieniami szarości niż domyślnie |
+| `colors.lua` | zenbones + lush, własny wariant **lasbones** (`colors/lasbones.lua`, paleta w `lua/dawid/lasbones.lua`) | zenbones dark stark z tekstem w odcieniu leśnej zieleni, przezroczyste tło, ten sam motyw co w WezTermie; słowa kluczowe, funkcje i typy z mocniej rozsuniętymi odcieniami niż domyślnie |
 | `telescope.lua` | telescope | szukanie plików i tekstu |
 | `harpoon.lua` | harpoon 2 | 4 przypięte pliki pod `Alt+1–4` |
 | `lsp.lua` | mason, mason-lspconfig, nvim-lspconfig, SchemaStore, conform, blink.cmp | serwery językowe, formatowanie, podpowiedzi |

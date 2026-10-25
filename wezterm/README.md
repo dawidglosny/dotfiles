@@ -11,7 +11,7 @@ Instalacja jest w [głównym README](../README.md), a skróty w [ściądze](../C
 |---|---|
 | `wezterm.lua` | punkt wejścia: ustawienia globalne i składanie modułów |
 | `platform.lua` | **wszystkie różnice macOS / Windows**: shell, czcionka, klawisz Alt, uruchamianie komend z pełnym PATH |
-| `appearance.lua` | motyw Zenbones dark stark (ten sam co w Neovimie), pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera |
+| `appearance.lua` | motyw lasbones: zenbones dark stark z zielonym tekstem (ten sam co w Neovimie), pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera |
 | `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem |
 | `projects.lua` | lista projektów (`Ctrl+a f`), wybór i budowanie układów |
 | `layouts.lua` | szablony układów: `tauri`, `rust`, `node`, `default` |
