@@ -85,7 +85,33 @@ local function describe(project)
   elseif has('bun.lock') or has('bun.lockb') then
     pm = 'bun'
   end
-  return { name = project.name, dir = dir, has = has, pm = pm }
+  -- Skrypty z package.json, czytane dopiero przy pierwszym użyciu (lista projektów tylko sprawdza pliki)
+  local scripts
+  local function script_names()
+    if scripts then return scripts end
+    scripts = {}
+    local f = io.open(dir .. '/package.json', 'r')
+    if not f then return scripts end
+    local text = f:read('a')
+    f:close()
+    local decode = wezterm.serde and wezterm.serde.json_decode or wezterm.json_parse
+    local ok, pkg = pcall(decode, text)
+    if ok and type(pkg) == 'table' and type(pkg.scripts) == 'table' then
+      for name in pairs(pkg.scripts) do table.insert(scripts, name) end
+      table.sort(scripts)
+    end
+    return scripts
+  end
+  -- Pierwszy istniejący skrypt z listy; 'dev:*' to pierwszy alfabetycznie skrypt z tym przedrostkiem
+  local function first_script(candidates)
+    for _, want in ipairs(candidates) do
+      local prefix = want:match('^(.*)%*$')
+      for _, name in ipairs(script_names()) do
+        if name == want or (prefix and name:sub(1, #prefix) == prefix) then return name end
+      end
+    end
+  end
+  return { name = project.name, dir = dir, has = has, pm = pm, first_script = first_script }
 end
 
 -- Zwraca nazwę układu i jego zakładki

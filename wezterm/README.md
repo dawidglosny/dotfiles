@@ -33,14 +33,18 @@ Układ wybiera się sam po plikach w projekcie. Wygrywa pierwszy pasujący z `la
 
 | Układ | Kiedy | Zakładki |
 |---|---|---|
-| `tauri` | jest `src-tauri/` | **code** (Neovim + Claude obok), **dev** (`npm run tauri dev`), **shell** |
+| `tauri` | jest `src-tauri/` albo `tauri.conf.json` | **code** (Neovim + Claude obok), **dev** (`npm run tauri dev`), **shell** |
 | `rust` | jest `Cargo.toml` | code, dev (`cargo run`), shell |
-| `node` | jest `package.json` | code, dev (`npm run dev`), shell |
+| `node` | jest `package.json` | code, dev (pierwszy istniejący skrypt: `dev`, `dev:*`, `dev-*`, `serve`, `start`), shell |
 | `default` | wszystko inne | code, shell |
 
 - W zakładce **dev** komenda jest **wpisana, ale nieuruchomiona**. Enter ją startuje, więc otwarcie projektu
   tylko po to, żeby coś przeczytać, nie odpala kompilacji.
 - `npm` zmienia się na `pnpm`, `yarn` albo `bun`, jeśli projekt ma ich lockfile.
+- Skrypt w zakładce dev pochodzi z `package.json` projektu. Skrypty deweloperskie (`dev:dc`, `dev-server`) mają
+  pierwszeństwo przed `start`, bo `start` to często wersja produkcyjna. Przy kilku `dev:*` wybierany jest pierwszy
+  alfabetycznie; bez żadnego pasującego skryptu zakładka dev jest pustym shellem. Inny skrypt na stałe:
+  nadpisanie w `projects/<nazwa>.lua` (niżej).
 - Jeśli projekt ma `.nvmrc`, panele z Neovimem, dev i shellem najpierw robią `nvm use` (poza Windowsem,
   bo nvm-windows nie czyta `.nvmrc`). Dzięki temu Vite, LSP i prettierd działają na właściwej wersji Node.
 
