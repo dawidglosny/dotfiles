@@ -110,11 +110,21 @@ Dwa leadery:
 | `spacja p f` | wszystkie pliki | |
 | `spacja p g` | szukanie tekstu na żywo | `Cmd+Shift+F` |
 | `spacja p s` | szukanie podanego słowa | |
+| `spacja p w` | szukanie słowa pod kursorem w całym projekcie | |
+| `spacja p r` | powrót do ostatniego wyszukiwania (ten sam tekst i pozycja) | |
+| `spacja p o` | ostatnio otwierane pliki | Open Recent |
+| `spacja p b` | otwarte pliki (bufory) | |
+| `spacja p d` | wszystkie błędy i ostrzeżenia, z podglądem | |
+| `spacja p k` | **szukanie skrótów** po opisie, np. „harpoon”, „git” | `Cmd+K Cmd+S` |
 | `Ctrl+n` | drzewo plików (pokaż / ukryj) | Explorer |
 | `spacja e` | przejście do drzewa | |
 | `-` / `spacja p v` | katalog bieżącego pliku w oil (to samo otwiera `nvim .`), szczegóły niżej | |
 | `spacja b f` | otwarte pliki (bufory) | |
 | `spacja g t` | pliki zmienione w gicie | |
+
+W oknie wyszukiwania: `Ctrl+n` / `Ctrl+p` następny / poprzedni wynik, `Enter` otwórz,
+`Ctrl+v` / `Ctrl+x` otwórz obok / pod spodem, `Ctrl+u` / `Ctrl+d` przewijanie podglądu,
+**`Ctrl+q` wszystkie wyniki do listy quickfix** (potem `]q` / `[q`), `Esc` tryb normalny, drugi `Esc` zamyka.
 
 ### Harpoon: 4 pliki pod ręką
 
