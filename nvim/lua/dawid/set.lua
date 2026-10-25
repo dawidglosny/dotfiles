@@ -41,3 +41,13 @@ vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter" }, { command = "checktim
 vim.api.nvim_create_autocmd("TextYankPost", {
     callback = function() vim.hl.on_yank() end,
 })
+
+-- Nowe: po zmianie rozmiaru okna WezTerma (albo panelu) okna Neovima wyrównują się.
+-- Bez tego całą różnicę szerokości dostaje jedno okno i proporcje się rozjeżdżają.
+vim.api.nvim_create_autocmd("VimResized", {
+    callback = function()
+        local tab = vim.fn.tabpagenr()
+        vim.cmd("tabdo wincmd =")
+        vim.cmd("tabnext " .. tab)
+    end,
+})

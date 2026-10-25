@@ -170,6 +170,7 @@ Historia cofania z `~/.vim/undodir` zostaje.
 | `Ctrl+e` / `Ctrl+p` / `Ctrl+n` | przewinięcie o linię / linia w górę / w dół | Harpoon / pliki / drzewo plików |
 | `Ctrl+c` w trybie wpisywania | przerwanie bez zdarzeń wyjścia z trybu | działa jak `Esc` |
 | `Q` | tryb Ex | wyłączony |
+| zmiana rozmiaru okna terminala | całą różnicę dostaje jedno okno Neovima | okna wyrównują się (`wincmd =`) |
 | `gs` | `:sleep` | prefiks otaczania (mini.surround); natywne `s` zostaje |
 | `-` | linia wyżej, na pierwszy znak | katalog bieżącego pliku (oil) |
 | netrw | eksplorator po `nvim .` | wyłączony, katalogi otwiera oil |
