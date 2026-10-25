@@ -112,7 +112,7 @@ Dwa leadery:
 | `spacja p s` | szukanie podanego słowa | |
 | `Ctrl+n` | drzewo plików (pokaż / ukryj) | Explorer |
 | `spacja e` | przejście do drzewa | |
-| `spacja p v` | prosty eksplorator (netrw, to samo otwiera `nvim .`): `%` nowy plik, `d` nowy katalog, `R` zmiana nazwy, `D` usuń, `-` katalog wyżej, `:e .` odśwież | |
+| `-` / `spacja p v` | katalog bieżącego pliku w oil (to samo otwiera `nvim .`), szczegóły niżej | |
 | `spacja b f` | otwarte pliki (bufory) | |
 | `spacja g t` | pliki zmienione w gicie | |
 
@@ -123,6 +123,24 @@ Dwa leadery:
 | `spacja a` / `spacja A` | przypnij bieżący plik na koniec / na początek |
 | `Alt+1` … `Alt+4` | skocz do przypiętego pliku |
 | `Ctrl+e` | lista przypiętych (można edytować jak tekst, `dd` usuwa) |
+
+### oil: pliki edytowane jak tekst
+
+Otwiera się po `nvim .`, `-` i `spacja p v`. Zmieniasz tekst, a `:w` wykonuje zmiany na dysku
+(najpierw pokazuje ich listę do potwierdzenia, do tego czasu `u` cofa).
+
+| Chcę… | W oil |
+|---|---|
+| otworzyć plik / wejść do katalogu | `Enter` |
+| katalog wyżej | `-` |
+| zmienić nazwę | edytuj linię, np. `ciw` nowa-nazwa, potem `:w` |
+| usunąć | `dd`, potem `:w` |
+| nowy plik / katalog | `o` nazwa (z `/` na końcu to katalog), potem `:w` |
+| przenieść | `dd`, wejdź do innego katalogu, `p`, potem `:w` |
+| otworzyć obok | `Ctrl+s` |
+| podgląd bez otwierania / odśwież | `gp` / `gr` |
+| pokaż / ukryj ukryte pliki | `g.` |
+| wszystkie klawisze | `g?` |
 
 ### Kod (LSP)
 

@@ -17,19 +17,6 @@ return {
         vim.keymap.set("n", "<C-k>", ss.move_cursor_up)
         vim.keymap.set("n", "<C-l>", ss.move_cursor_right)
 
-        -- netrw (nvim ., <leader>pv) ma własne <C-l> (odśwież) i <C-h> (lista ukrytych),
-        -- które przykrywają nawigację. Tu <C-h/j/k/l> nawigują jak wszędzie, a listę odświeża :e .
-        vim.api.nvim_create_autocmd("FileType", {
-            pattern = "netrw",
-            callback = function(args)
-                local opts = { buffer = args.buf }
-                vim.keymap.set("n", "<C-h>", ss.move_cursor_left, opts)
-                vim.keymap.set("n", "<C-j>", ss.move_cursor_down, opts)
-                vim.keymap.set("n", "<C-k>", ss.move_cursor_up, opts)
-                vim.keymap.set("n", "<C-l>", ss.move_cursor_right, opts)
-            end,
-        })
-
         -- Alt+h/j/k/l zmienia rozmiar okna
         vim.keymap.set("n", "<A-h>", ss.resize_left)
         vim.keymap.set("n", "<A-j>", ss.resize_down)

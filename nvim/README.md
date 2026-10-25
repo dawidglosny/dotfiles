@@ -34,6 +34,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `treesitter.lua` | nvim-treesitter (`main`), textobjects, context | składnia, `daf` / `cif`, przyklejony nagłówek funkcji |
 | `ui.lua` | neo-tree, lualine, which-key | drzewo plików, pasek statusu, podpowiedzi skrótów |
 | `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, ukrywanie `.env` |
+| `oil.lua` | oil.nvim | katalog jako bufor tekstowy zamiast netrw: zmiana nazwy to edycja linii, `dd` usuwa, `:w` zapisuje |
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` między oknami i panelami WezTerma |
 | `claude.lua` | claudecode.nvim | połączenie z Claude Code |
 | `starter.lua` | mini.starter | ekran startowy po samym `nvim`: data i godzina, statystyki (git, sesje Claude Code, wtyczki i czas startu), Harpoon, ostatnie pliki, akcje, losowy cytat |
@@ -73,8 +74,6 @@ przez `wezterm cli`. Drugą połowę obsługuje WezTerm, patrz [README WezTerma]
 - smart-splits jest **przypięty do v2** (`v2.1.1-final`). W v3 obsługa WezTerma przeszła do osobnej, jeszcze
   niestabilnej wtyczki `backend-wezterm`, a bez niej `Ctrl+l` na krawędzi Neovima zawija kursor zamiast
   przejść do panelu. `:Doctor` sprawdza, czy integracja jest aktywna.
-- W netrw (`nvim .`, `spacja p v`) `Ctrl+h j k l` też nawigują. Netrw ma pod nimi własne skróty,
-  które przykrywały nawigację.
 
 ### Claude Code
 
@@ -170,7 +169,8 @@ Historia cofania z `~/.vim/undodir` zostaje.
 | `Ctrl+c` w trybie wpisywania | przerwanie bez zdarzeń wyjścia z trybu | działa jak `Esc` |
 | `Q` | tryb Ex | wyłączony |
 | `gs` | `:sleep` | prefiks otaczania (mini.surround); natywne `s` zostaje |
-| `Ctrl+l` / `Ctrl+h` w netrw | odśwież listę / lista ukrytych | nawigacja; listę odświeża `:e .` |
+| `-` | linia wyżej, na pierwszy znak | katalog bieżącego pliku (oil) |
+| netrw | eksplorator po `nvim .` | wyłączony, katalogi otwiera oil |
 
 Wyniki szukania nie są podświetlane (`hlsearch = false`, jak u Primeagena).
 

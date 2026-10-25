@@ -21,7 +21,7 @@ return {
             filesystem = {
                 follow_current_file = { enabled = true },
                 use_libuv_file_watcher = true, -- odświeża drzewo, gdy Claude doda plik
-                hijack_netrw_behavior = "disabled", -- <leader>pv dalej otwiera netrw
+                hijack_netrw_behavior = "disabled", -- katalogi (nvim ., -, <leader>pv) otwiera oil
                 filtered_items = { hide_dotfiles = false, hide_gitignored = true },
             },
             window = { width = 32 },
