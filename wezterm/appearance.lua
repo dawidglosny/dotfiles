@@ -42,20 +42,25 @@ local colors = {
 
 -- Naklejka w prawym dolnym rogu jak w Doki Theme: wycięta postać na przezroczystym tle, przygaszona,
 -- żeby nie odciągała uwagi od kodu. Neovim ma przezroczyste tło, więc widać ją też pod kodem.
--- Zmiana: :Sticker w Neovimie. Wybór trafia do stickers/.current (poza gitem).
+-- Domyślnie losowa przy każdym uruchomieniu WezTerma. Zmiana: :Sticker w Neovimie (konkretna, random albo none),
+-- wybór trafia do stickers/.current (poza gitem).
 -- Bez naklejki na stałe: STICKER = nil. Mocniej widoczna: wyższe opacity (1.0 = pełne kolory).
 local STICKER = {
   dir = wezterm.config_dir .. '/stickers',
-  default = 'kot.png', -- gdy :Sticker jeszcze nic nie wybrał
+  default = 'random', -- gdy :Sticker jeszcze nic nie wybrał; może być też nazwa pliku, np. 'kot.png'
   height = 215, -- szerokość wynika z proporcji obrazka
   opacity = 0.2,
   -- Stoi na pasku statusu Neovima: pod nim są linia poleceń, pasek zakładek i 4 px marginesu,
   -- więc 3 wiersze w górę; te 4 px dołu naklejki chowają się pod paskiem. W wierszach, bo rozmiar
   -- czcionki jest inny na macOS i Windowsie.
   bottom_offset = 3,
+  -- Od prawej krawędzi okna w kolumnach: za paskiem statusu jest jeszcze prawy margines (8 px) i niepełna
+  -- kolumna (okno rzadko dzieli się równo na znaki), więc 2 kolumny trzymają naklejkę nad paskiem.
+  right_offset = 2,
 }
 local STICKER_STATE = STICKER and STICKER.dir .. '/.current'
 local NO_STICKER = 'none'
+local RANDOM_STICKER = 'random'
 
 -- Szerokość i wysokość z nagłówka PNG (IHDR zaczyna się na 17. bajcie)
 local function png_size(path)
@@ -67,11 +72,31 @@ local function png_size(path)
   return string.unpack('>I4I4', header, 17)
 end
 
+-- Losowanie raz na uruchomienie WezTerma: config jest wczytywany od nowa przy każdym przeładowaniu,
+-- ale wezterm.GLOBAL żyje do zamknięcia, więc naklejka nie zmienia się przy Ctrl+a R ani w nowym oknie
+local function random_sticker()
+  local picked = wezterm.GLOBAL.sticker_pick
+  if picked and png_size(STICKER.dir .. '/' .. picked) then return picked end
+  local ok, entries = pcall(wezterm.read_dir, STICKER.dir)
+  local files = {}
+  for _, path in ipairs(ok and entries or {}) do
+    local name = path:match('([^/\\]+%.png)$')
+    -- Po :Sticker random bez naklejki, która była widoczna, żeby losowanie na pewno coś zmieniło
+    if name and name ~= wezterm.GLOBAL.sticker_previous then table.insert(files, name) end
+  end
+  if #files == 0 and wezterm.GLOBAL.sticker_previous then files = { wezterm.GLOBAL.sticker_previous } end
+  if #files == 0 then return nil end
+  picked = files[math.random(#files)]
+  wezterm.GLOBAL.sticker_pick = picked
+  return picked
+end
+
 -- Nazwa pliku wybranej naklejki albo nil (wyłączona albo plik zniknął)
 local function current_sticker()
   local f = io.open(STICKER_STATE, 'r')
   local chosen = f and f:read('l') or STICKER.default
   if f then f:close() end
+  if chosen == RANDOM_STICKER then return random_sticker() end
   if chosen == NO_STICKER or not png_size(STICKER.dir .. '/' .. chosen) then return nil end
   return chosen
 end
@@ -86,7 +111,7 @@ local function sticker_layer(file)
     repeat_x = 'NoRepeat',
     repeat_y = 'NoRepeat',
     horizontal_align = 'Right',
-    horizontal_offset = '-8px', -- prawy margines okna, jak window_padding.right
+    horizontal_offset = -STICKER.right_offset .. 'cell',
     vertical_align = 'Bottom',
     vertical_offset = -STICKER.bottom_offset .. 'cell',
     opacity = STICKER.opacity,
@@ -101,7 +126,8 @@ if STICKER then
   wezterm.on('user-var-changed', function(window, _, name, raw)
     if name ~= 'sticker' then return end
     local value = raw:match('^[^#]*')
-    local valid = value == NO_STICKER or (value:match('^[^/\\]+%.png$') and png_size(STICKER.dir .. '/' .. value))
+    local valid = value == NO_STICKER or value == RANDOM_STICKER
+      or (value:match('^[^/\\]+%.png$') and png_size(STICKER.dir .. '/' .. value))
     if not valid then
       window:toast_notification('WezTerm', 'Nie ma naklejki ' .. value, nil, 3000)
       return
@@ -110,6 +136,10 @@ if STICKER then
     if not f then return end
     f:write(value, '\n')
     f:close()
+    if value == RANDOM_STICKER then -- :Sticker random losuje od nowa
+      wezterm.GLOBAL.sticker_previous = wezterm.GLOBAL.sticker_pick
+      wezterm.GLOBAL.sticker_pick = nil
+    end
     wezterm.reload_configuration()
   end)
 end

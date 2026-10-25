@@ -1,10 +1,12 @@
 -- :Sticker zmienia naklejkę w prawym dolnym rogu WezTerma (wezterm/appearance.lua, obrazki w wezterm/stickers).
 --   :Sticker          lista do wyboru
 --   :Sticker kot    od razu ta naklejka (Tab podpowiada nazwy), :Sticker none wyłącza
+--   :Sticker random   losowa przy każdym uruchomieniu WezTerma (domyślnie), od razu losuje nową
 -- Neovim nie zmienia tła WezTerma sam: wysyła nazwę pliku jako zmienną użytkownika "sticker" (OSC 1337,
 -- jak IS_NVIM ze smart-splits), a WezTerm zapisuje wybór i przeładowuje config.
 local dir = vim.fn.expand("~/.config/wezterm/stickers")
 local NONE = "none"
+local RANDOM = "random"
 
 local function stickers()
     local names = {}
@@ -20,11 +22,11 @@ local function send(name)
         vim.notify("Naklejki działają tylko w WezTermie", vim.log.levels.WARN)
         return
     end
-    if name ~= NONE and not vim.tbl_contains(stickers(), name) then
+    if name ~= NONE and name ~= RANDOM and not vim.tbl_contains(stickers(), name) then
         vim.notify("Nie ma naklejki " .. name .. " w " .. dir, vim.log.levels.ERROR)
         return
     end
-    local file = name == NONE and NONE or name .. ".png"
+    local file = (name == NONE or name == RANDOM) and name or name .. ".png"
     -- Znacznik czasu po #, żeby WezTerm dostał zmianę także przy powrocie do tej samej naklejki
     local value = vim.base64.encode(file .. "#" .. vim.uv.hrtime())
     io.stdout:write("\027]1337;SetUserVar=sticker=" .. value .. "\007")
@@ -35,16 +37,17 @@ vim.api.nvim_create_user_command("Sticker", function(opts)
         send(opts.args)
         return
     end
-    local choices = vim.list_extend({ NONE }, stickers())
+    local choices = vim.list_extend({ RANDOM, NONE }, stickers())
+    local labels = { [RANDOM] = "losowa przy każdym uruchomieniu", [NONE] = "bez naklejki" }
     vim.ui.select(choices, {
         prompt = "Naklejka",
-        format_item = function(item) return item == NONE and "bez naklejki" or item end,
+        format_item = function(item) return labels[item] or item end,
     }, function(choice)
         if choice then send(choice) end
     end)
 end, {
     nargs = "?",
-    complete = function() return vim.list_extend({ NONE }, stickers()) end,
+    complete = function() return vim.list_extend({ RANDOM, NONE }, stickers()) end,
     desc = "Zmień naklejkę w WezTermie",
 })
 
