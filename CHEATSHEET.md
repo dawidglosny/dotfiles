@@ -215,6 +215,7 @@ Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezap
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |
 | `spacja t c` | pokaż / ukryj wartości w `.env` |
 | `nvim` (bez pliku) | ekran startowy: wpisz kilka liter albo cyfrę z Harpoona, Enter otwiera |
+| `:Fidget history` | wcześniejsze powiadomienia (okienka w prawym górnym rogu znikają po kilku sekundach) |
 | `:Hardtime toggle` | wyłącz / włącz podpowiedzi krótszych ruchów (np. „Use D instead of d$”) |
 | `:Doctor` | sprawdzenie całego configu |
 | `:FormatToggle` | wyłącz / włącz formatowanie przy zapisie |

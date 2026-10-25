@@ -24,9 +24,21 @@ return {
     },
     {
         -- Postęp pracy LSP w rogu, np. "rust-analyzer: indexing 45%"
+        -- Do tego wszystkie powiadomienia (vim.notify: hardtime, lazy, conform...) jako okienko w prawym
+        -- górnym rogu zamiast znikającej linii na dole. :Fidget history pokazuje wcześniejsze.
         "j-hui/fidget.nvim",
-        event = "LspAttach",
-        opts = {},
+        event = "VeryLazy",
+        opts = {
+            notification = {
+                override_vim_notify = true,
+                window = {
+                    align = "top",
+                    y_padding = 1, -- pod paskiem kart
+                    border = "rounded",
+                    winblend = 0, -- pełne tło, żeby było widać na przezroczystym motywie
+                },
+            },
+        },
     },
     {
         -- Nawiasy, cudzysłowy i tagi wokół tekstu. Prefiks gs zamiast domyślnego s,

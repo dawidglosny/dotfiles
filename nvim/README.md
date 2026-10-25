@@ -40,7 +40,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` między oknami i panelami WezTerma |
 | `claude.lua` | claudecode.nvim | połączenie z Claude Code |
 | `starter.lua` | mini.starter | ekran startowy po samym `nvim`: data i godzina, statystyki (git, sesje Claude Code, wtyczki i czas startu), Harpoon, ostatnie pliki, akcje, losowy cytat |
-| `kickstart.lua` | gitsigns, fidget, mini.surround | zmiany z gita przy liniach, postęp LSP, nawiasy i cudzysłowy wokół tekstu (podpatrzone w kickstart.nvim) |
+| `kickstart.lua` | gitsigns, fidget, mini.surround | zmiany z gita przy liniach, postęp LSP i wszystkie powiadomienia jako okienko w prawym górnym rogu (`:Fidget history`), nawiasy i cudzysłowy wokół tekstu (podpatrzone w kickstart.nvim) |
 
 ## LSP i formatowanie
 
