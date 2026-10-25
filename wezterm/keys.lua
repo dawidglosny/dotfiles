@@ -35,8 +35,10 @@ local function split_nav(key, direction)
 end
 
 -- ─── Leader a: Claude Code obok, jak przełącznik ───
--- Bez Claude'a w zakładce: otwiera go po prawej. Jest, a jesteś gdzie indziej: przechodzi do niego.
--- Jesteś w nim: wraca do panelu, z którego przyszedłeś. Dzięki temu nigdy nie otworzy drugiego.
+-- Bez Claude'a w zakładce: otwiera go po prawej. Jest, a jesteś w kodzie: przechodzi do niego.
+-- Jesteś w nim: chowa go, czyli wraca do panelu, z którego przyszedłeś, i powiększa ten panel na całą
+-- zakładkę (jak Ctrl+a z). Claude działa dalej w tle z całą rozmową; kolejne Ctrl+a a pokazuje go z powrotem.
+-- Nigdy nie otwiera drugiego Claude'a w tej samej zakładce.
 
 -- Natywny instalator uruchamia plik ~/.local/share/claude/versions/<wersja>, więc nazwa procesu to numer
 -- wersji, a nie "claude". Rozpoznajemy go po ścieżce albo po komendzie (argv[1]).
@@ -48,27 +50,51 @@ local function is_claude(pane)
   return exe:find('/claude/', 1, true) ~= nil or exe:match('/claude[^/]*$') ~= nil or cmd:match('claude[^/]*$') ~= nil
 end
 
+-- Fokus na panel przez akcję okna; pane:activate() zmienia aktywny panel w muxie, ale okno tego nie odświeża
+local function focus(window, pane, target)
+  for _, info in ipairs(pane:tab():panes_with_info()) do
+    if info.pane:pane_id() == target:pane_id() then
+      window:perform_action(act.ActivatePaneByIndex(info.index), pane)
+      return
+    end
+  end
+end
+
 local function toggle_claude(window, pane)
   local tab = pane:tab()
   local key = tostring(tab:tab_id())
   local back = wezterm.GLOBAL.claude_back or {}
 
-  if is_claude(pane) then
+  -- Claude schowany (zakładka powiększona na jeden panel): najpierw pokaż wszystkie panele
+  local zoomed = false
+  for _, info in ipairs(tab:panes_with_info()) do
+    if info.is_zoomed then zoomed = true end
+  end
+  if zoomed then window:perform_action(act.SetPaneZoomState(false), pane) end
+
+  -- W Claudzie: schowaj go, czyli wróć do kodu i powiększ go na całą zakładkę
+  if is_claude(pane) and not zoomed then
+    local target
     for _, p in ipairs(tab:panes()) do
-      if tostring(p:pane_id()) == back[key] then
-        p:activate()
-        return
-      end
+      if tostring(p:pane_id()) == back[key] then target = p end
     end
-    window:perform_action(act.ActivatePaneDirection 'Left', pane)
+    if target then
+      focus(window, pane, target)
+    else
+      window:perform_action(act.ActivatePaneDirection 'Left', pane)
+    end
+    window:perform_action(act.SetPaneZoomState(true), window:active_pane())
     return
   end
 
-  back[key] = tostring(pane:pane_id())
-  wezterm.GLOBAL.claude_back = back
+  -- W kodzie: przejdź do Claude'a albo go otwórz
+  if not is_claude(pane) then
+    back[key] = tostring(pane:pane_id())
+    wezterm.GLOBAL.claude_back = back
+  end
   for _, p in ipairs(tab:panes()) do
     if is_claude(p) then
-      p:activate()
+      focus(window, pane, p)
       return
     end
   end

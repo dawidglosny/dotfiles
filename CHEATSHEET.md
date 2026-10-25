@@ -20,7 +20,8 @@ Dwa leadery:
 
 | Chcę… | Skrót |
 |---|---|
-| otworzyć Claude'a obok kodu | `Ctrl+a a` (pierwszy raz w sesji wpisz w nim `/ide`); kolejne `Ctrl+a a` przeskakuje między kodem a Claude'em, nie otwiera drugiego |
+| otworzyć Claude'a obok kodu | `Ctrl+a a` (pierwszy raz w sesji wpisz w nim `/ide`) |
+| schować Claude'a i pokazać z powrotem | `Ctrl+a a` w Claudzie chowa go (kod na cały ekran, rozmowa trwa w tle), `Ctrl+a a` w kodzie pokazuje |
 | **przejść z kodu do Claude'a** | `Esc`, potem `Ctrl+l` |
 | **wrócić z Claude'a do kodu** | `Ctrl+h` |
 | powiększyć bieżący panel na cały ekran i z powrotem | `Ctrl+a z` |
@@ -68,7 +69,7 @@ Dwa leadery:
 | `r`, potem `h j k l`, na koniec `Esc` | zmiana rozmiaru |
 | `{` / `}` | zamiana paneli miejscami |
 | `x` | zamknięcie panelu |
-| `a` | Claude Code w panelu po prawej; gdy już jest, przejście do niego i z powrotem |
+| `a` | Claude Code w panelu po prawej: otwiera, przechodzi do niego, a w nim chowa (działa dalej w tle) |
 
 ### Zakładki
 
