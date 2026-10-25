@@ -4,7 +4,7 @@
 
 Kolor tła jest brany z pasów przy górnej i bocznych krawędziach, a tło usuwane wypełnianiem od krawędzi,
 więc kolor tła w środku postaci (np. oczy podobne do tła) zostaje. Działa dla grafik na jednolitym albo lekko
-teksturowanym tle, nie dla zdjęć. Bez zewnętrznych bibliotek: czyta i zapisuje PNG samodzielnie (RGB i RGBA, 8 bit).
+teksturowanym tle, nie dla zdjęć. Obrazek z przezroczystym już tłem jest tylko przycinany i zmniejszany. Bez zewnętrznych bibliotek: czyta i zapisuje PNG samodzielnie (RGB i RGBA, 8 bit).
 Plik zapisany w wezterm/stickers/ od razu pojawia się w :Sticker w Neovimie.
 """
 import collections
@@ -80,6 +80,22 @@ def background_color(w, h, rows):
     return tuple(sorted(s[c] for s in samples)[len(samples) // 2] for c in range(3))
 
 
+def has_transparent_border(w, h, rows):
+    # Obrazek już jest naklejką (np. PNG z internetu z przezroczystym tłem), gdy prawie cała ramka ma alfę 0
+    border = [rows[y][x * 4 + 3] for x in range(w) for y in (0, h - 1)] + [rows[y][x * 4 + 3] for y in range(h) for x in (0, w - 1)]
+    return sum(a == 0 for a in border) > 0.9 * len(border)
+
+
+def crop(w, h, rows):
+    # Przycięcie do nieprzezroczystych pikseli
+    ys = [y for y in range(h) if any(rows[y][x * 4 + 3] for x in range(w))]
+    xs = [x for x in range(w) if any(rows[y][x * 4 + 3] for y in ys)]
+    if not ys:
+        sys.exit("Nie zostało nic poza tłem: tło nie jest jednolite albo postać ma kolor tła")
+    minx, maxx, miny, maxy = xs[0], xs[-1], ys[0], ys[-1]
+    return [r[minx * 4:(maxx + 1) * 4] for r in rows[miny:maxy + 1]], maxx - minx + 1, maxy - miny + 1
+
+
 def cut(w, h, rows, bg_color):
     def dist(x, y):
         r, i = rows[y], x * 4
@@ -101,7 +117,6 @@ def cut(w, h, rows, bg_color):
                 q.append((nx, ny))
 
     # Tło przezroczyste, piksele postaci przy tle częściowo przezroczyste według podobieństwa do tła
-    minx, miny, maxx, maxy = w, h, -1, -1
     for y in range(h):
         r = rows[y]
         for x in range(w):
@@ -113,10 +128,6 @@ def cut(w, h, rows, bg_color):
             if edge:
                 d = dist(x, y)
                 r[x * 4 + 3] = 255 if d >= SOFT else max(0, int(255 * (d - HARD) / (SOFT - HARD)))
-            minx, miny, maxx, maxy = min(minx, x), min(miny, y), max(maxx, x), max(maxy, y)
-    if maxx < 0:
-        sys.exit("Nie zostało nic poza tłem: tło nie jest jednolite albo postać ma kolor tła")
-    return [r[minx * 4:(maxx + 1) * 4] for r in rows[miny:maxy + 1]], maxx - minx + 1, maxy - miny + 1
 
 
 def shrink(rows, w, h):
@@ -150,9 +161,13 @@ def main():
         sys.exit(__doc__)
     src, dst = sys.argv[1], sys.argv[2]
     w, h, rows = read_png(src)
-    bg_color = background_color(w, h, rows)
-    print("kolor tła: #%02x%02x%02x" % bg_color)
-    rows, w, h = cut(w, h, rows, bg_color)
+    if has_transparent_border(w, h, rows):
+        print("tło już przezroczyste: tylko przycinanie i zmniejszanie")
+    else:
+        bg_color = background_color(w, h, rows)
+        print("kolor tła: #%02x%02x%02x" % bg_color)
+        cut(w, h, rows, bg_color)
+    rows, w, h = crop(w, h, rows)
     rows, w, h = shrink(rows, w, h)
     write_png(dst, w, h, rows)
     print(f"zapisano {dst}: {w}x{h}")
