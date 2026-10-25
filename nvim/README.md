@@ -27,7 +27,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 
 | Plik | Wtyczki | Po co |
 |---|---|---|
-| `colors.lua` | nightfox (`terafox`, przezroczyste tło) | motyw |
+| `colors.lua` | zenbones + lush (dark, `stark`, przezroczyste tło) | motyw, ten sam co w WezTermie; słowa kluczowe, funkcje i typy z mocniej rozsuniętymi odcieniami szarości niż domyślnie |
 | `telescope.lua` | telescope | szukanie plików i tekstu |
 | `harpoon.lua` | harpoon 2 | 4 przypięte pliki pod `Alt+1–4` |
 | `lsp.lua` | mason, mason-lspconfig, nvim-lspconfig, SchemaStore, conform, blink.cmp | serwery językowe, formatowanie, podpowiedzi |
