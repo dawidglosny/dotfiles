@@ -173,6 +173,7 @@ Dwa leadery:
 | `spacja g q` | lista wszystkich zmian w repo, także w nieotwartych plikach; Enter skacze, `]q` / `[q` dalej |
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |
 | `spacja t c` | pokaż / ukryj wartości w `.env` |
+| `nvim` (bez pliku) | ekran startowy: wpisz kilka liter albo cyfrę z Harpoona, Enter otwiera |
 | `:Doctor` | sprawdzenie całego configu |
 | `:FormatToggle` | wyłącz / włącz formatowanie przy zapisie |
 | `:Mason`, `:Lazy` | serwery LSP, wtyczki |

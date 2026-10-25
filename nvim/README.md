@@ -19,6 +19,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `lua/dawid/lsp.lua` | ustawienia serwerów LSP, skróty LSP, wygląd błędów |
 | `lua/dawid/health.lua` | `:Doctor` |
 | `lua/dawid/vscode.lua` | skróty dla rozszerzenia VSCode Neovim |
+| `lua/dawid/quotes.lua` | cytaty na ekranie startowym; dopisuj własne |
 | `lua/dawid/plugins/*.lua` | jedna wtyczka (albo grupa) na plik |
 | `lazy-lock.json` | dokładne wersje wtyczek, commitowane razem z configiem |
 
@@ -35,6 +36,7 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, ukrywanie `.env` |
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` między oknami i panelami WezTerma |
 | `claude.lua` | claudecode.nvim | połączenie z Claude Code |
+| `starter.lua` | mini.starter | ekran startowy po samym `nvim`: data i godzina, statystyki (git, sesje Claude Code, wtyczki i czas startu), Harpoon, ostatnie pliki, akcje, losowy cytat |
 | `kickstart.lua` | gitsigns, fidget, mini.surround | zmiany z gita przy liniach, postęp LSP, nawiasy i cudzysłowy wokół tekstu (podpatrzone w kickstart.nvim) |
 
 ## LSP i formatowanie
