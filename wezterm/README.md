@@ -11,7 +11,7 @@ Instalacja jest w [głównym README](../README.md), a skróty w [ściądze](../C
 |---|---|
 | `wezterm.lua` | punkt wejścia: ustawienia globalne i składanie modułów |
 | `platform.lua` | **wszystkie różnice macOS / Windows**: shell, czcionka, klawisz Alt, uruchamianie komend z pełnym PATH |
-| `appearance.lua` | motyw lasbones: zenbones dark stark z morskim tekstem (ten sam co w Neovimie), pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera, naklejka w prawym dolnym rogu |
+| `appearance.lua` | motyw lasbones: zenbones dark stark ze srebrnym tekstem (ten sam co w Neovimie), pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera, naklejka w prawym dolnym rogu |
 | `stickers/` | obrazki naklejek i `cut.py`, który robi naklejkę z grafiki na jednolitym tle, patrz [Naklejka](#naklejka) |
 | `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem |
 | `projects.lua` | lista projektów (`Ctrl+a f`), wybór i budowanie układów |
@@ -107,6 +107,9 @@ być w tych dwóch plikach.
 
 W prawym dolnym rogu, nad paskiem statusu Neovima, jest przygaszona naklejka jak w Doki Theme. To warstwa
 tła WezTerma, a Neovim ma przezroczyste tło, więc widać ją też pod kodem.
+
+**Obrazki nie są w repo** (`stickers/*.png` jest w `.gitignore`), bo to zwykle cudze grafiki, a repo jest
+publiczne. Na nowej maszynie wrzuć własne PNG do `wezterm/stickers/`; bez nich WezTerm pokazuje samo tło.
 
 Domyślnie naklejka jest **losowana przy każdym uruchomieniu WezTerma** spośród `stickers/*.png` i zostaje do
 jego zamknięcia (przeładowanie configu ani nowe okno jej nie zmieniają).

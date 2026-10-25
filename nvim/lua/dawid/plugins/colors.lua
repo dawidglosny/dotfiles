@@ -1,4 +1,4 @@
--- "lasbones": zenbones dark stark z tekstem w odcieniu morskim (nvim/colors/lasbones.lua,
+-- "lasbones": zenbones dark stark z tekstem w kolorze srebrnej folii (nvim/colors/lasbones.lua,
 -- paleta w lua/dawid/lasbones.lua). WezTerm ma te same kolory w wezterm/appearance.lua.
 -- Powrót do zwykłego zenbones: colorscheme "zenbones" z vim.g.zenbones = { darkness = "stark" }
 -- i paletą require("zenbones.palette").dark w apply_accents.

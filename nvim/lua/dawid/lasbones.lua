@@ -1,16 +1,16 @@
--- Paleta motywu "lasbones": zenbones dark stark, tylko tekst w odcieniu morskim (jak koszula z naklejki w WezTermie) zamiast chłodnej szarości.
+-- Paleta motywu "lasbones": zenbones dark stark, tylko tekst w kolorze srebrnej folii aluminiowej
+-- zamiast chłodnej szarości zenbones.
 -- Tło, akcenty (rose, leaf, wood, water, blossom, sky) i wszystkie zasady motywu zostają z zenbones.
 -- Wszystkie odcienie tekstu (słowa kluczowe, funkcje, zmienne, napisy) liczą się z `fg`, więc kolor zmienia się tu:
---   hsluv(barwa, nasycenie, jasność): 201 = barwa koszuli #2DA3AB (0 = róż, 130 = zieleń), 40 = wyraźny, ale stonowany
---   (24 prawie szary, 92 jak koszula), 68 = jasność (zenbones ma 76, ale morski przy 76 wydaje się za jasny;
---   koszula ma 61, za ciemno na tekst)
+--   hsluv(barwa, nasycenie, jasność): 237, 13, 77 = folia aluminiowa #B8C0C8 (lekko niebieskie srebro;
+--   zenbones ma 228, 10, 76). Wcześniej: 130, 24, 76 zielony; 201, 40, 68 morski.
 -- WezTerm ma te same kolory w wezterm/appearance.lua.
 local hsluv = require("lush").hsluv
 local zen = require("zenbones.palette").dark
 
 return require("zenbones.util").palette_extend({
     bg = zen.bg_stark,
-    fg = hsluv(201, 40, 68),
+    fg = hsluv(237, 13, 77),
     rose = zen.rose,
     leaf = zen.leaf,
     wood = zen.wood,

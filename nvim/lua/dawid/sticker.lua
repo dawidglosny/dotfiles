@@ -1,6 +1,6 @@
 -- :Sticker zmienia naklejkę w prawym dolnym rogu WezTerma (wezterm/appearance.lua, obrazki w wezterm/stickers).
 --   :Sticker          lista do wyboru
---   :Sticker kot    od razu ta naklejka (Tab podpowiada nazwy), :Sticker none wyłącza
+--   :Sticker kot      od razu ta naklejka (Tab podpowiada nazwy), :Sticker none wyłącza
 --   :Sticker random   losowa przy każdym uruchomieniu WezTerma (domyślnie), od razu losuje nową
 -- Neovim nie zmienia tła WezTerma sam: wysyła nazwę pliku jako zmienną użytkownika "sticker" (OSC 1337,
 -- jak IS_NVIM ze smart-splits), a WezTerm zapisuje wybór i przeładowuje config.

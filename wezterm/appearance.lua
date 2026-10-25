@@ -1,15 +1,15 @@
--- Wygląd: motyw lasbones (zenbones stark z morskim tekstem), pasek zakładek na dole jak w tmuxie, status
+-- Wygląd: motyw lasbones (zenbones stark ze srebrnym tekstem), pasek zakładek na dole jak w tmuxie, status
 local wezterm = require 'wezterm'
 
 local M = {}
 
--- Motyw "lasbones" jak w Neovimie: zenbones dark stark z tekstem w odcieniu morskim, jak koszula z naklejki
+-- Motyw "lasbones" jak w Neovimie: zenbones dark stark z tekstem w kolorze srebrnej folii aluminiowej
 -- (paleta w nvim/lua/dawid/lasbones.lua). Kolory z extras/wezterm/Zenbones_dark.toml w repo zenbones;
--- tło stark (#171210, domyślny zenbones ma #1C1917), tekst morski zamiast #B4BDC3.
+-- tło stark (#171210, domyślny zenbones ma #1C1917), tekst srebrny zamiast #B4BDC3.
 local BACKGROUND = '#171210'
 
 local palette = {
-  fg = '#84ADB1', -- hsluv(201, 40, 68) z nvim/lua/dawid/lasbones.lua
+  fg = '#B7BFC7', -- hsluv(237, 13, 77) z nvim/lua/dawid/lasbones.lua
   selection = '#37393B',
   comment = '#6C615B',
   blue = '#6099C0',
@@ -20,7 +20,7 @@ local lasbones = {
   foreground = palette.fg,
   background = BACKGROUND,
   cursor_fg = BACKGROUND,
-  cursor_bg = '#8FBBC0',
+  cursor_bg = '#C7CDD3',
   cursor_border = BACKGROUND,
   selection_fg = palette.fg,
   selection_bg = palette.selection,
