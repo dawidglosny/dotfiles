@@ -1,5 +1,4 @@
 .DS_Store
 *.bak-*
 wezterm/stickers/.current
-# Naklejki to zwykle cudze grafiki, a repo jest publiczne: obrazki trzymamy tylko lokalnie
 wezterm/stickers/*.png

@@ -42,7 +42,7 @@ local colors = {
 
 -- Naklejka w prawym dolnym rogu jak w Doki Theme: wycięta postać na przezroczystym tle, przygaszona,
 -- żeby nie odciągała uwagi od kodu. Neovim ma przezroczyste tło, więc widać ją też pod kodem.
--- Domyślnie losowa przy każdym uruchomieniu WezTerma. Zmiana: :Sticker w Neovimie (konkretna, random albo none),
+-- Domyślnie losowa, osobno dla każdego okna. Zmiana: :Sticker w Neovimie (konkretna, random albo none),
 -- wybór trafia do stickers/.current (poza gitem).
 -- Bez naklejki na stałe: STICKER = nil. Mocniej widoczna: wyższe opacity (1.0 = pełne kolory).
 local STICKER = {
@@ -72,33 +72,30 @@ local function png_size(path)
   return string.unpack('>I4I4', header, 17)
 end
 
--- Losowanie raz na uruchomienie WezTerma: config jest wczytywany od nowa przy każdym przeładowaniu,
--- ale wezterm.GLOBAL żyje do zamknięcia, więc naklejka nie zmienia się przy Ctrl+a R ani w nowym oknie
-local function random_sticker()
-  local picked = wezterm.GLOBAL.sticker_pick
-  if picked and png_size(STICKER.dir .. '/' .. picked) then return picked end
+-- Wybór z :Sticker (stickers/.current) albo STICKER.default: nazwa pliku, 'random' albo 'none'
+local function read_choice()
+  local f = io.open(STICKER_STATE, 'r')
+  local chosen = f and f:read('l') or STICKER.default
+  if f then f:close() end
+  return chosen
+end
+
+-- Naklejka wspólna dla wszystkich okien albo nil (wyłączona, losowana per okno albo plik zniknął)
+local function current_sticker()
+  local chosen = read_choice()
+  if chosen == NO_STICKER or chosen == RANDOM_STICKER or not png_size(STICKER.dir .. '/' .. chosen) then return nil end
+  return chosen
+end
+
+local function sticker_files()
   local ok, entries = pcall(wezterm.read_dir, STICKER.dir)
   local files = {}
   for _, path in ipairs(ok and entries or {}) do
     local name = path:match('([^/\\]+%.png)$')
-    -- Po :Sticker random bez naklejki, która była widoczna, żeby losowanie na pewno coś zmieniło
-    if name and name ~= wezterm.GLOBAL.sticker_previous then table.insert(files, name) end
+    if name then table.insert(files, name) end
   end
-  if #files == 0 and wezterm.GLOBAL.sticker_previous then files = { wezterm.GLOBAL.sticker_previous } end
-  if #files == 0 then return nil end
-  picked = files[math.random(#files)]
-  wezterm.GLOBAL.sticker_pick = picked
-  return picked
-end
-
--- Nazwa pliku wybranej naklejki albo nil (wyłączona albo plik zniknął)
-local function current_sticker()
-  local f = io.open(STICKER_STATE, 'r')
-  local chosen = f and f:read('l') or STICKER.default
-  if f then f:close() end
-  if chosen == RANDOM_STICKER then return random_sticker() end
-  if chosen == NO_STICKER or not png_size(STICKER.dir .. '/' .. chosen) then return nil end
-  return chosen
+  table.sort(files)
+  return files
 end
 
 local function sticker_layer(file)
@@ -116,6 +113,63 @@ local function sticker_layer(file)
     vertical_offset = -STICKER.bottom_offset .. 'cell',
     opacity = STICKER.opacity,
   }
+end
+
+local function background_with(file)
+  -- Własne warstwy tła zastępują tło z motywu, więc pierwsza warstwa to jego kolor
+  return {
+    { source = { Color = BACKGROUND }, width = '100%', height = '100%' },
+    sticker_layer(file),
+  }
+end
+
+-- Tryb random: każde okno losuje własną naklejkę, w miarę możliwości inną niż w pozostałych oknach, i trzyma
+-- ją do zamknięcia (wezterm.GLOBAL przeżywa przeładowanie configu). Działa przez nadpisanie configu okna,
+-- wywoływane przy każdym odświeżeniu statusu; gdy naklejka już jest ustawiona, nic nie robi.
+local function apply_window_sticker(window)
+  if not STICKER then return end
+  local id = tostring(window:window_id())
+  local overrides = window:get_config_overrides() or {}
+
+  if read_choice() ~= RANDOM_STICKER then
+    -- naklejka wspólna albo żadna: nadpisanie z trybu random by ją zasłoniło
+    if overrides.background then
+      overrides.background = nil
+      window:set_config_overrides(overrides)
+    end
+    return
+  end
+
+  local file = wezterm.GLOBAL['sticker_' .. id]
+  if not file or not png_size(STICKER.dir .. '/' .. file) then
+    local taken = {}
+    for _, other in ipairs(wezterm.gui.gui_windows()) do
+      local other_id = tostring(other:window_id())
+      if other_id ~= id and wezterm.GLOBAL['sticker_' .. other_id] then
+        taken[wezterm.GLOBAL['sticker_' .. other_id]] = true
+      end
+    end
+    local previous = wezterm.GLOBAL['sticker_previous_' .. id]
+    local files, free = sticker_files(), {}
+    for _, name in ipairs(files) do
+      if not taken[name] and name ~= previous then table.insert(free, name) end
+    end
+    -- Wszystkie zajęte: wolno powtórzyć, byle nie poprzednią w tym oknie
+    if #free == 0 then
+      for _, name in ipairs(files) do
+        if name ~= previous then table.insert(free, name) end
+      end
+    end
+    if #free == 0 then free = files end
+    if #free == 0 then return end
+    file = free[math.random(#free)]
+    wezterm.GLOBAL['sticker_' .. id] = file
+  end
+
+  local current = overrides.background and overrides.background[2]
+  if current and current.source and current.source.File == STICKER.dir .. '/' .. file then return end
+  overrides.background = background_with(file)
+  window:set_config_overrides(overrides)
 end
 
 -- :Sticker w Neovimie (nvim/lua/dawid/sticker.lua) wysyła nazwę pliku jako zmienną użytkownika "sticker"
@@ -136,12 +190,16 @@ if STICKER then
     if not f then return end
     f:write(value, '\n')
     f:close()
-    if value == RANDOM_STICKER then -- :Sticker random losuje od nowa
-      wezterm.GLOBAL.sticker_previous = wezterm.GLOBAL.sticker_pick
-      wezterm.GLOBAL.sticker_pick = nil
+    if value == RANDOM_STICKER then -- :Sticker random losuje od nowa, tylko w tym oknie
+      local id = tostring(window:window_id())
+      wezterm.GLOBAL['sticker_previous_' .. id] = wezterm.GLOBAL['sticker_' .. id]
+      wezterm.GLOBAL['sticker_' .. id] = nil
     end
     wezterm.reload_configuration()
+    apply_window_sticker(window)
   end)
+
+  wezterm.on('window-config-reloaded', apply_window_sticker)
 end
 
 function M.apply(config)
@@ -154,14 +212,9 @@ function M.apply(config)
   config.initial_cols = 150
   config.initial_rows = 42
 
+  -- Naklejka wspólna (przypięta przez :Sticker); w trybie random ustawia ją każde okno osobno
   local sticker = STICKER and current_sticker()
-  if sticker then
-    -- Własne warstwy tła zastępują tło z motywu, więc pierwsza warstwa to jego kolor
-    config.background = {
-      { source = { Color = BACKGROUND }, width = '100%', height = '100%' },
-      sticker_layer(sticker),
-    }
-  end
+  if sticker then config.background = background_with(sticker) end
 
   config.use_fancy_tab_bar = false
   config.tab_bar_at_bottom = true
@@ -183,6 +236,7 @@ end)
 
 -- Lewa strona: workspace. Prawa: leader / tryb + godzina.
 wezterm.on('update-status', function(window)
+  apply_window_sticker(window) -- nowe okno dostaje swoją naklejkę przy pierwszym odświeżeniu statusu
   window:set_left_status(wezterm.format {
     { Foreground = { Color = colors.workspace } },
     { Text = '  ' .. window:active_workspace() .. '  ' },

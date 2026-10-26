@@ -222,6 +222,6 @@ Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezap
 | `:Fidget history` | wcześniejsze powiadomienia (okienka w prawym górnym rogu znikają po kilku sekundach) |
 | `:Hardtime toggle` | wyłącz / włącz podpowiedzi krótszych ruchów (np. „Use D instead of d$”) |
 | `:Doctor` | sprawdzenie całego configu |
-| `:Sticker` | zmiana naklejki w prawym dolnym rogu WezTerma (domyślnie losowa przy każdym uruchomieniu); `:Sticker kot` przypina (Tab podpowiada), `:Sticker random` losuje inną, `:Sticker none` wyłącza |
+| `:Sticker` | zmiana naklejki w prawym dolnym rogu WezTerma (domyślnie losowa, osobna w każdym oknie); `:Sticker kot` przypina we wszystkich oknach (Tab podpowiada), `:Sticker random` losuje inną w tym oknie, `:Sticker none` wyłącza |
 | `:FormatToggle` | wyłącz / włącz formatowanie przy zapisie |
 | `:Mason`, `:Lazy` | serwery LSP, wtyczki |

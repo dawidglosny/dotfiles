@@ -111,12 +111,15 @@ tła WezTerma, a Neovim ma przezroczyste tło, więc widać ją też pod kodem.
 **Obrazki nie są w repo** (`stickers/*.png` jest w `.gitignore`), bo to zwykle cudze grafiki, a repo jest
 publiczne. Na nowej maszynie wrzuć własne PNG do `wezterm/stickers/`; bez nich WezTerm pokazuje samo tło.
 
-Domyślnie naklejka jest **losowana przy każdym uruchomieniu WezTerma** spośród `stickers/*.png` i zostaje do
-jego zamknięcia (przeładowanie configu ani nowe okno jej nie zmieniają).
+Domyślnie **każde okno losuje własną naklejkę** spośród `stickers/*.png`, w miarę możliwości inną niż
+w pozostałych otwartych oknach (przy dwóch naklejkach i trzech oknach któraś się powtórzy). Okno trzyma ją
+do zamknięcia; przeładowanie configu jej nie zmienia. Działa przez nadpisanie configu okna
+(`window:set_config_overrides`), które ustawia się przy pierwszym odświeżeniu statusu nowego okna.
 
 **Zmiana naklejki** w Neovimie: `:Sticker` (albo `:sticker`) pokazuje listę: losowa, „bez naklejki” i pliki
-`stickers/*.png`. `:Sticker kot` przypina konkretną (Tab podpowiada nazwy), `:Sticker random` wraca do
-losowania i od razu losuje inną niż obecna, `:Sticker none` wyłącza. Neovim wysyła
+`stickers/*.png`. `:Sticker kot` przypina konkretną we wszystkich oknach (Tab podpowiada nazwy),
+`:Sticker random` wraca do losowania per okno i w oknie, z którego go wywołasz, od razu losuje inną niż obecna,
+`:Sticker none` wyłącza. Neovim wysyła
 nazwę do WezTerma jako zmienną użytkownika `sticker` (OSC 1337, jak `IS_NVIM` ze smart-splits), a WezTerm
 zapisuje wybór w `stickers/.current` (poza gitem) i przeładowuje config. Zmiana działa od razu we wszystkich
 oknach i zostaje po restarcie.
