@@ -3,7 +3,11 @@ return {
     {
         "tpope/vim-fugitive",
         cmd = { "Git", "G" },
-        keys = { { "<leader>gs", vim.cmd.Git, desc = "Git status" } },
+        keys = {
+            { "<leader>gs", vim.cmd.Git, desc = "Git status" },
+            -- Kolumna z autorem i datą przy każdej linii; Enter pokazuje commit, q zamyka
+            { "<leader>gB", "<cmd>Git blame<cr>", desc = "Blame całego pliku (obok)" },
+        },
     },
     {
         "mbbill/undotree",

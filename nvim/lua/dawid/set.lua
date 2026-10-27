@@ -51,3 +51,24 @@ vim.api.nvim_create_autocmd("VimResized", {
         vim.cmd("tabnext " .. tab)
     end,
 })
+
+-- Nowe: pusta linia nad tekstem każdego okna (winbar = " "), żeby kod nie kleił się do paska
+-- otwartych plików. Bez okien pływających (Telescope, podpowiedzi): nowe okno kopiuje opcje
+-- z bieżącego, więc pływające trzeba wyczyścić.
+-- Sprawdza wszystkie okna karty, bo okno pływające często otwiera się bez wejścia do niego.
+local function pad_windows()
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local winbar = vim.api.nvim_win_get_config(win).relative == "" and " " or ""
+        if vim.wo[win].winbar ~= winbar then vim.wo[win].winbar = winbar end
+    end
+end
+vim.api.nvim_create_autocmd({ "VimEnter", "WinNew", "WinEnter", "BufWinEnter" }, {
+    callback = function() vim.schedule(pad_windows) end,
+})
+-- Odstęp w kolorze tła, a nie paska
+local function plain_winbar()
+    vim.api.nvim_set_hl(0, "WinBar", { link = "Normal" })
+    vim.api.nvim_set_hl(0, "WinBarNC", { link = "Normal" })
+end
+plain_winbar()
+vim.api.nvim_create_autocmd("ColorScheme", { callback = plain_winbar })

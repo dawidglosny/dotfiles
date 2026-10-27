@@ -132,7 +132,7 @@ Ustawienia są w tabeli `STICKER` w `appearance.lua`:
 | `height` | wysokość w pikselach; szerokość wynika z proporcji obrazka |
 | `opacity` | 0.2 subtelnie, 1.0 pełne kolory |
 | `bottom_offset` | ile wierszy nad dołem okna (3 = nad paskiem statusu Neovima) |
-| `right_offset` | ile kolumn od prawej krawędzi okna (2 = w obrębie paska statusu) |
+| `right_offset` | ile kolumn od prawej krawędzi okna (3 = w obrębie paska statusu) |
 
 `STICKER = nil` wyłącza naklejki całkowicie (`:Sticker` wtedy nic nie zmienia). Po zmianie `Ctrl+a R`.
 

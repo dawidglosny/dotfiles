@@ -31,12 +31,12 @@ Wymaga Neovima **0.12+**, przetestowane na 0.12.6. Po zmianach w configu uruchom
 | Plik | Wtyczki | Po co |
 |---|---|---|
 | `colors.lua` | zenbones + lush, własny wariant **custom** (`colors/custom.lua`, paleta w `lua/dawid/palette.lua`) | zenbones dark stark z tekstem w kolorze srebrnej folii aluminiowej, przezroczyste tło, ten sam motyw co w WezTermie; słowa kluczowe, funkcje i typy z mocniej rozsuniętymi odcieniami niż domyślnie |
-| `telescope.lua` | telescope | szukanie plików i tekstu |
+| `telescope.lua` | telescope | szukanie plików i tekstu, pliki `.env*` (`spacja p e`), historia pliku z gita (`spacja g h`) |
 | `harpoon.lua` | harpoon 2 | 4 przypięte pliki pod `Alt+1–4` |
 | `lsp.lua` | mason, mason-lspconfig, nvim-lspconfig, SchemaStore, conform, blink.cmp | serwery językowe, formatowanie, podpowiedzi |
 | `treesitter.lua` | nvim-treesitter (`main`), textobjects, context | składnia, `daf` / `cif`, przyklejony nagłówek funkcji |
 | `ui.lua` | neo-tree, lualine, which-key | drzewo plików, pasek statusu (z aktywnymi serwerami LSP i znacznikiem połączenia z Claude'em) i pasek otwartych plików na górze, podpowiedzi skrótów |
-| `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git, historia zmian, lista błędów, zasłanianie `.env` na żądanie (`spacja t c`) |
+| `tools.lua` | fugitive, undotree, trouble, cloak, refactoring | git (`spacja g B` blame całego pliku), historia zmian, lista błędów, zasłanianie `.env` na żądanie (`spacja t c`) |
 | `oil.lua` | oil.nvim | katalog jako bufor tekstowy zamiast netrw: zmiana nazwy to edycja linii, `dd` usuwa, `:w` zapisuje |
 | `hardtime.lua` | hardtime.nvim | podpowiada krótsze ruchy (np. `5j` zamiast `jjjjj`, `D` zamiast `d$`); niczego nie blokuje |
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` między oknami i panelami WezTerma |

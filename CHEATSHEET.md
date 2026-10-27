@@ -111,7 +111,8 @@ Dwa leadery:
 | Skrót | Co robi | VS Code |
 |---|---|---|
 | `Ctrl+p` | pliki w gicie | `Cmd+P` |
-| `spacja p f` | wszystkie pliki | |
+| `spacja p f` | wszystkie pliki (bez ukrytych i tych z .gitignore) | |
+| `spacja p e` | pliki `.env*` (także ukryte i z .gitignore) | |
 | `spacja p g` | szukanie tekstu na żywo | `Cmd+Shift+F` |
 | `spacja p s` | szukanie podanego słowa | |
 | `spacja p w` | szukanie słowa pod kursorem w całym projekcie | |
@@ -214,6 +215,9 @@ Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezap
 | `spacja g p` / `spacja g r` | podgląd / cofnięcie zmiany pod kursorem |
 | `spacja g a` | dodaj zmianę pod kursorem do commita (drugi raz: wycofaj) |
 | `spacja g b` | kto i kiedy zmienił tę linię (blame) |
+| `spacja g B` | blame całego pliku: kolumna z autorem i datą przy każdej linii; Enter pokazuje commit, `q` zamyka |
+| `spacja g h` | historia pliku: commity po lewej (na dole ten, który go stworzył), po prawej zmienione linie; Enter otwiera tę wersję obok w porównaniu |
+| `spacja g h` w trybie `v` | historia tylko zaznaczonych linii |
 | `spacja g R` | cofnij wszystkie zmiany w pliku do ostatniego commita (tylko w buforze: `u` przywraca, `:w` zapisuje) |
 | `spacja g q` | lista wszystkich zmian w repo, także w nieotwartych plikach; Enter skacze, `]q` / `[q` dalej |
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |

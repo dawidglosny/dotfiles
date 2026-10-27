@@ -82,6 +82,7 @@ return {
                 lualine_a = {
                     {
                         "buffers",
+                        padding = { left = 2, right = 2 }, -- szersze karty; wyższych nie da się zrobić, terminal ma stałe wiersze
                         symbols = { modified = " ●", alternate_file = "", directory = "" },
                         filetype_names = { oil = "oil", ministarter = "start", TelescopePrompt = "Telescope" },
                         -- Motyw daje aktywnej i nieaktywnym kartom ten sam kolor, więc kolory z grup motywu:

@@ -50,13 +50,13 @@ local STICKER = {
   default = 'random', -- gdy :Sticker jeszcze nic nie wybrał; może być też nazwa pliku, np. 'kot.png'
   height = 215, -- szerokość wynika z proporcji obrazka
   opacity = 0.2,
-  -- Stoi na pasku statusu Neovima: pod nim są linia poleceń, pasek zakładek i 4 px marginesu,
-  -- więc 3 wiersze w górę; te 4 px dołu naklejki chowają się pod paskiem. W wierszach, bo rozmiar
+  -- Stoi na pasku statusu Neovima: pod nim są linia poleceń i pasek zakładek (dolny margines okna
+  -- to 0, inaczej dół naklejki chowa się pod paskiem), więc 3 wiersze w górę. W wierszach, bo rozmiar
   -- czcionki jest inny na macOS i Windowsie.
   bottom_offset = 3,
-  -- Od prawej krawędzi okna w kolumnach: za paskiem statusu jest jeszcze prawy margines (8 px) i niepełna
-  -- kolumna (okno rzadko dzieli się równo na znaki), więc 2 kolumny trzymają naklejkę nad paskiem.
-  right_offset = 2,
+  -- Od prawej krawędzi okna w kolumnach: za paskiem statusu jest jeszcze prawy margines (20 px) i niepełna
+  -- kolumna (okno rzadko dzieli się równo na znaki), więc 3 kolumny trzymają naklejkę nad paskiem.
+  right_offset = 3,
 }
 local STICKER_STATE = STICKER and STICKER.dir .. '/.current'
 local NO_STICKER = 'none'
@@ -207,7 +207,7 @@ function M.apply(config)
   config.color_schemes = { ['custom'] = custom }
   config.color_scheme = 'custom'
   config.window_decorations = 'RESIZE' -- bez paska tytułu; okno przesuwa Cmd/Alt + przeciągnięcie (keys.lua)
-  config.window_padding = { left = 8, right = 8, top = 8, bottom = 4 }
+  config.window_padding = { left = 20, right = 20, top = 0, bottom = 0 } -- paski Neovima przy samej krawędzi; od dołu patrz STICKER
   -- Nowe okno w znakach, nie w pikselach, więc pasuje do czcionki na obu systemach (domyślnie 80x24)
   config.initial_cols = 150
   config.initial_rows = 42
