@@ -10,6 +10,36 @@ return {
         },
     },
     {
+        -- Konflikty po merge / rebase: obie wersje podświetlone, wybór skrótem (jak "Accept Current / Incoming" w VS Code).
+        -- Uwaga przy rebase: "nasza" to gałąź, na którą przenosisz (np. main), "ich" to twoje commity.
+        -- Wykrywa konflikty, gdy Neovim jest otwarty w katalogu głównym repo (tak otwierają go projekty z Ctrl+a f).
+        "akinsho/git-conflict.nvim",
+        version = "*",
+        event = "BufReadPre",
+        -- Własne skróty zamiast domyślnych: co / ct zasłaniałyby ct<znak> (zmień do znaku), a wbudowane "ours"
+        -- nie działa w trybie normalnym. Tylko w plikach z konfliktem.
+        opts = { default_mappings = false },
+        init = function()
+            vim.api.nvim_create_autocmd("User", {
+                pattern = "GitConflictDetected",
+                callback = function(event)
+                    local function map(lhs, plug, desc)
+                        vim.keymap.set({ "n", "x" }, lhs, "<Plug>(git-conflict-" .. plug .. ")", { buffer = event.buf, desc = desc })
+                    end
+                    map("<leader>mo", "ours", "Konflikt: zostaw naszą wersję (górną)")
+                    map("<leader>mt", "theirs", "Konflikt: weź ich wersję (dolną)")
+                    map("<leader>mb", "both", "Konflikt: zostaw obie")
+                    map("<leader>m0", "none", "Konflikt: usuń obie")
+                    map("]x", "next-conflict", "Następny konflikt")
+                    map("[x", "prev-conflict", "Poprzedni konflikt")
+                end,
+            })
+        end,
+        keys = {
+            { "<leader>ml", "<cmd>GitConflictListQf<cr>", desc = "Wszystkie konflikty w repo (quickfix)" },
+        },
+    },
+    {
         "mbbill/undotree",
         keys = { { "<leader>u", vim.cmd.UndotreeToggle, desc = "Historia zmian" } },
     },

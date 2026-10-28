@@ -220,6 +220,10 @@ Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezap
 | `spacja g h` w trybie `v` | historia tylko zaznaczonych linii |
 | `spacja g R` | cofnij wszystkie zmiany w pliku do ostatniego commita (tylko w buforze: `u` przywraca, `:w` zapisuje) |
 | `spacja g q` | lista wszystkich zmian w repo, także w nieotwartych plikach; Enter skacze, `]q` / `[q` dalej |
+| `]x` / `[x` | następny / poprzedni konflikt po merge albo rebase (górna wersja i dolna podświetlone) |
+| `spacja m o` / `spacja m t` | konflikt: zostaw naszą (górną) / weź ich (dolną). Przy rebase „nasza” to `main`, „ich” to twoje commity |
+| `spacja m b` / `spacja m 0` | konflikt: zostaw obie / usuń obie |
+| `spacja m l` | wszystkie konflikty w repo na liście (quickfix); po rozwiązaniu `:w` i `git add` |
 | `]q` / `[q` | następny / poprzedni wynik w quickfix |
 | `spacja t c` | zasłoń / odsłoń wartości w `.env` (domyślnie widoczne; zasłoń przed udostępnianiem ekranu) |
 | `nvim` (bez pliku) | ekran startowy: wpisz kilka liter albo cyfrę z Harpoona, Enter otwiera |

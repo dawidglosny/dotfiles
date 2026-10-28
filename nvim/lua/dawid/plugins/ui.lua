@@ -110,6 +110,7 @@ return {
                 { "<leader>v", group = "LSP" },
                 { "<leader>c", group = "Claude" },
                 { "<leader>g", group = "git" },
+                { "<leader>m", group = "konflikt (merge)" },
                 { "<leader>x", group = "Trouble" },
                 { "<leader>q", group = "quickfix" },
                 { "<leader>r", group = "refactor", mode = "x" },
