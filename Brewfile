@@ -6,3 +6,4 @@ brew "ripgrep"
 brew "fd"
 brew "tree-sitter-cli"
 brew "stylua"
+brew "btop" # monitor zasobów w terminalu, motyw w btop/themes

@@ -13,7 +13,9 @@ Instalacja jest w [głównym README](../README.md), a skróty w [ściądze](../C
 | `platform.lua` | **wszystkie różnice macOS / Windows**: shell, czcionka, klawisz Alt, uruchamianie komend z pełnym PATH |
 | `appearance.lua` | motyw custom: zenbones dark stark ze srebrnym tekstem (ten sam co w Neovimie), pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera, naklejka w prawym dolnym rogu |
 | `stickers/` | obrazki naklejek i `cut.py`, który robi naklejkę z grafiki na jednolitym tle, patrz [Naklejka](#naklejka) |
-| `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem |
+| `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem, btop pod `Ctrl+a m` |
+| `attention.lua` | powiadomienie i znacznik `●` na pasku, gdy Claude skończył albo czeka, a ty patrzysz gdzie indziej |
+| `claude-notify.sh` | hook Claude Code (Stop / Notification), który to zgłasza; `install.sh` wpisuje go do `~/.claude/settings.json` |
 | `projects.lua` | lista projektów (`Ctrl+a f`), wybór i budowanie układów |
 | `layouts.lua` | szablony układów: `tauri`, `rust`, `node`, `default` |
 | `projects/*.lua` | opcjonalne nadpisania dla pojedynczych projektów (domyślnie katalogu nie ma) |

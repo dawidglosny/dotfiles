@@ -71,7 +71,7 @@ Dwa leadery:
 | `r`, potem `h j k l`, na koniec `Esc` | zmiana rozmiaru |
 | `{` / `}` | zamiana paneli miejscami |
 | `x` | zamknięcie panelu |
-| `a` | Claude Code w panelu po prawej: otwiera, przechodzi do niego, a w nim chowa (działa dalej w tle) |
+| `a` | Claude Code w panelu po prawej: otwiera, przechodzi do niego, a w nim chowa (działa dalej w tle). Gdy skończy albo czeka, a ty jesteś gdzie indziej: powiadomienie macOS i `● Claude …` na pasku. Na dole Claude'a: model, koszt sesji / dnia / 5-godzinnego okna limitu, czas do jego końca, zapełnienie kontekstu (ccusage) |
 
 ### Zakładki
 
@@ -97,6 +97,7 @@ Dwa leadery:
 
 | Klawisz | Co robi |
 |---|---|
+| `m` | monitor zasobów (btop): otwiera w nowej zakładce albo przechodzi do już otwartej; `q` zamyka |
 | `:` | paleta komend |
 | `R` | przeładuj config |
 | `Cmd` + przeciągnij myszą (bez `Ctrl+a`) | przesuń okno WezTerma (Windows: `Alt`) |

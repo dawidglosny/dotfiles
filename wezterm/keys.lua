@@ -105,6 +105,30 @@ local function toggle_claude(window, pane)
   }, pane)
 end
 
+-- ─── Leader m: btop w osobnej zakładce ───
+-- Przechodzi do zakładki narzędzia, jeśli już jest w tym oknie (po tytule zakładki), inaczej otwiera nową.
+-- Jedna na okno, bo pokazuje cały komputer, a nie projekt. Zamknięcie narzędzia zamyka zakładkę.
+local function tool_tab(title, cmd)
+  return wezterm.action_callback(function(window, pane)
+    for _, info in ipairs(window:mux_window():tabs_with_info()) do
+      if info.tab:get_title() == title then
+        window:perform_action(act.ActivateTab(info.index), pane)
+        return
+      end
+    end
+    if platform.is_windows then
+      window:toast_notification('WezTerm', title .. ' jest ustawiony tylko na macOS', nil, 4000)
+      return
+    end
+    local tab = window:mux_window():spawn_tab { args = platform.shell_command(cmd) }
+    tab:set_title(title)
+    tab:activate()
+  end)
+end
+
+-- Bez btopa zakładka nie znika od razu, tylko mówi, jak go zainstalować
+local btop = tool_tab('btop', 'command -v btop >/dev/null || { echo "Brak btop: brew install btop"; read -r _; exit; }; exec btop')
+
 -- Leader u: wybór URL-a z ekranu i otwarcie w przeglądarce
 local open_url = act.QuickSelectArgs {
   label = 'otwórz URL',
@@ -177,6 +201,7 @@ function M.apply(config)
     { key = 'u', mods = 'LEADER', action = open_url },
 
     -- Narzędzia
+    { key = 'm', mods = 'LEADER', action = btop },
     { key = ':', mods = 'LEADER|SHIFT', action = act.ActivateCommandPalette },
     { key = 'R', mods = 'LEADER|SHIFT', action = act.ReloadConfiguration },
   }

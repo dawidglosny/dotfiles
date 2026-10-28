@@ -1,5 +1,6 @@
 -- Wygląd: motyw custom (zenbones stark ze srebrnym tekstem), pasek zakładek na dole jak w tmuxie, status
 local wezterm = require 'wezterm'
+local attention = require 'attention'
 
 local M = {}
 
@@ -233,10 +234,12 @@ wezterm.on('format-tab-title', function(tab)
   if #title > 20 then
     title = wezterm.truncate_right(title, 19) .. '…'
   end
-  return ' ' .. (tab.tab_index + 1) .. ':' .. title .. ' '
+  -- ● przy zakładce, w której Claude skończył albo czeka (attention.lua)
+  local mark = attention.tab_has_attention(tab) and '●' or ''
+  return ' ' .. mark .. (tab.tab_index + 1) .. ':' .. title .. ' '
 end)
 
--- Lewa strona: workspace. Prawa: leader / tryb + godzina.
+-- Lewa strona: workspace. Prawa: Claude czeka / skończył, leader / tryb + godzina.
 wezterm.on('update-status', function(window)
   apply_window_sticker(window) -- nowe okno dostaje swoją naklejkę przy pierwszym odświeżeniu statusu
   window:set_left_status(wezterm.format {
@@ -253,7 +256,7 @@ wezterm.on('update-status', function(window)
 
   window:set_right_status(wezterm.format {
     { Foreground = { Color = colors.leader } },
-    { Text = indicator },
+    { Text = attention.indicator(window) .. indicator },
     { Foreground = { Color = colors.muted } },
     { Text = '  ' .. wezterm.strftime('%H:%M') .. '  ' },
   })

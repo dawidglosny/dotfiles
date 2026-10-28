@@ -5,6 +5,7 @@
 | [`CHEATSHEET.md`](CHEATSHEET.md) | **wszystkie skróty**, od tego zacznij |
 | [`wezterm/`](wezterm/README.md) | WezTerm: leader `Ctrl+a`, lista projektów, układy, nawigacja z Neovimem |
 | [`nvim/`](nvim/README.md) | Neovim: LSP, Harpoon, Claude Code, Rust i Tauri, `:Doctor` |
+| `btop/` | motyw monitora zasobów btop w kolorach WezTerma |
 | `install.sh`, `Brewfile` | instalacja na macOS |
 | `install.ps1` | instalacja na Windowsie |
 | `.github/workflows/` | CI: instalacja na czystym macOS i Windowsie przy każdym pushu |
@@ -38,13 +39,14 @@ na Windowsie) robi tylko linki do configów, bez instalowania narzędzi.
 | Terminal i edytor | WezTerm nightly, Neovim | to samo + PowerShell 7 |
 | Narzędzia Neovima | git, ripgrep, fd, tree-sitter-cli, stylua, prettierd | to samo + Node LTS i zig (kompilator C dla treesittera) |
 | Rust | rustup (oficjalny skrypt) | rustup + Visual Studio Build Tools (linker C++) + WebView2 (Tauri) |
-| Claude Code | oficjalny instalator | oficjalny instalator |
+| Claude Code | oficjalny instalator, ccusage (`npm install -g`, pasek statusu) | oficjalny instalator |
+| Monitor zasobów | btop | (nie instaluje) |
 | Wtyczki Neovima | według `nvim/lazy-lock.json` | według `nvim/lazy-lock.json` |
 
 Node na macOS nie jest instalowany, bo zakłada się nvm. Tauri CLI nie jest instalowane globalnie,
 bo projekty mają je w `devDependencies` (`npm run tauri dev`).
 
-prettierd i tree-sitter-cli (na Windowsie) idą przez `npm install -g`. Jeśli globalny katalog npm
+prettierd, ccusage (macOS) i tree-sitter-cli (Windows) idą przez `npm install -g`. Jeśli globalny katalog npm
 należy do roota lub administratora (np. Node z instalatora `.pkg` ma prefix `/usr/local`), skrypt
 nie używa `sudo`, tylko instaluje do katalogu użytkownika: `~/.local` na macOS (binarka w
 `~/.local/bin`) albo `%USERPROFILE%\.local\bin` na Windowsie. Oba katalogi skrypty dodają do PATH.
@@ -55,15 +57,18 @@ nie używa `sudo`, tylko instaluje do katalogu użytkownika: `~/.local` na macOS
 |---|---|---|
 | `nvim/` | `~/.config/nvim` (symlink) | `%LOCALAPPDATA%\nvim` (junction) |
 | `wezterm/` | `~/.config/wezterm` (symlink) | `%USERPROFILE%\.config\wezterm` (junction) |
+| `btop/themes/` | `~/.config/btop/themes` (symlink); `btop.conf` dostaje tylko `color_theme = "custom"` | (nie linkuje) |
+| ustawienia Claude Code | dopisane do `~/.claude/settings.json`: hooki (Stop, Notification → `wezterm/claude-notify.sh`) i pasek statusu `ccusage statusline` (jeśli nie masz własnego); reszta ustawień zostaje, kopia `.bak-<data>` | (nie dopisuje) |
 
 To linki, więc zmiany w repo działają od razu, bez ponownej instalacji. Istniejące configi skrypt
 przenosi do kopii zapasowej `*.bak-<data>`.
 
 ### PATH na macOS
 
-Skrypt dopisuje `~/.local/bin` (Claude Code, ewentualnie prettierd) do `~/.zprofile`, a rustup dopisuje `~/.cargo/env` do `~/.zshenv`.
+Skrypt dopisuje do `~/.zprofile` `~/.local/bin` (Claude Code, ewentualnie prettierd) i Homebrew
+(`brew shellenv`), także przy `--links`, a rustup dopisuje `~/.cargo/env` do `~/.zshenv`.
 Musi to być `~/.zprofile` albo `~/.zshenv`, a nie `~/.zshrc`, bo `Ctrl+a a` uruchamia `zsh -lc claude`,
-a taki shell nie czyta `~/.zshrc`.
+a `Ctrl+a m` `zsh -lc btop`, a taki shell nie czyta `~/.zshrc`.
 
 ## Pierwsze kroki
 
