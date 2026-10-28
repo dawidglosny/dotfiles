@@ -97,7 +97,8 @@ Dwa leadery:
 
 | Klawisz | Co robi |
 |---|---|
-| `m` | monitor zasobów (btop): otwiera w nowej zakładce albo przechodzi do już otwartej; `q` zamyka |
+| `m` | **devtop**: co z rzeczy deweloperskich działa i ile zjada. Projekty (npm run dev, tauri dev z portami, Neovim + LSP, Claude), edytory, przeglądarki, Docker. ⚠ = proces bez terminala (zapomniany serwer); `x` zamyka wybrany, `q` wychodzi |
+| `M` | pełny monitor zasobów (btop; na Windowsie Menedżer zadań); `q` zamyka |
 | `:` | paleta komend |
 | `R` | przeładuj config |
 | `Cmd` + przeciągnij myszą (bez `Ctrl+a`) | przesuń okno WezTerma (Windows: `Alt`) |

@@ -13,9 +13,10 @@ Instalacja jest w [głównym README](../README.md), a skróty w [ściądze](../C
 | `platform.lua` | **wszystkie różnice macOS / Windows**: shell, czcionka, klawisz Alt, uruchamianie komend z pełnym PATH |
 | `appearance.lua` | motyw custom: zenbones dark stark ze srebrnym tekstem (ten sam co w Neovimie), pasek zakładek na dole jak w tmuxie, nazwa projektu i wskaźnik leadera, naklejka w prawym dolnym rogu |
 | `stickers/` | obrazki naklejek i `cut.py`, który robi naklejkę z grafiki na jednolitym tle, patrz [Naklejka](#naklejka) |
-| `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem, btop pod `Ctrl+a m` |
+| `keys.lua` | leader `Ctrl+a`, skróty, nawigacja z Neovimem, devtop pod `Ctrl+a m`, btop pod `Ctrl+a M` |
+| `devtop.py` | monitor tylko rzeczy deweloperskich, pogrupowanych: procesy projektów (po katalogach z `PROJECT_ROOTS`) z portami, edytory, przeglądarki, Docker, inne porty. macOS i Windows, sam Python (na Windowsie plus windows-curses) |
 | `attention.lua` | powiadomienie i znacznik `●` na pasku, gdy Claude skończył albo czeka, a ty patrzysz gdzie indziej |
-| `claude-notify.sh` | hook Claude Code (Stop / Notification), który to zgłasza; `install.sh` wpisuje go do `~/.claude/settings.json` |
+| `claude-notify.sh`, `claude-notify.ps1` | hook Claude Code (Stop / Notification), który to zgłasza plikiem w `~/.cache/wezterm-claude/`; `install.sh` / `install.ps1` wpisują go do `~/.claude/settings.json` |
 | `projects.lua` | lista projektów (`Ctrl+a f`), wybór i budowanie układów |
 | `layouts.lua` | szablony układów: `tauri`, `rust`, `node`, `default` |
 | `projects/*.lua` | opcjonalne nadpisania dla pojedynczych projektów (domyślnie katalogu nie ma) |
@@ -143,7 +144,7 @@ od razu pojawią się na liście w `:Sticker`.
 Grafikę na jednolitym tle (np. postać na szarym tle) zamienia w naklejkę skrypt:
 
 ```sh
-python3 wezterm/stickers/cut.py obrazek.png wezterm/stickers/nowa.png
+python3 wezterm/stickers/cut.py obrazek.png wezterm/stickers/nowa.png    # Windows: py -3 zamiast python3
 ```
 
 Skrypt sam wykrywa kolor tła, usuwa je od krawędzi (kolor tła w środku postaci zostaje), wygładza brzegi,

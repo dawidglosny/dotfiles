@@ -39,8 +39,8 @@ na Windowsie) robi tylko linki do configów, bez instalowania narzędzi.
 | Terminal i edytor | WezTerm nightly, Neovim | to samo + PowerShell 7 |
 | Narzędzia Neovima | git, ripgrep, fd, tree-sitter-cli, stylua, prettierd | to samo + Node LTS i zig (kompilator C dla treesittera) |
 | Rust | rustup (oficjalny skrypt) | rustup + Visual Studio Build Tools (linker C++) + WebView2 (Tauri) |
-| Claude Code | oficjalny instalator, ccusage (`npm install -g`, pasek statusu) | oficjalny instalator |
-| Monitor zasobów | btop | (nie instaluje) |
+| Claude Code | oficjalny instalator, ccusage (`npm install -g`, pasek statusu) | to samo |
+| Monitory | btop (`Ctrl+a M`); devtop (`Ctrl+a m`) to skrypt w repo na systemowym Pythonie | Python 3.12 i windows-curses dla devtopa; `Ctrl+a M` otwiera Menedżer zadań |
 | Wtyczki Neovima | według `nvim/lazy-lock.json` | według `nvim/lazy-lock.json` |
 
 Node na macOS nie jest instalowany, bo zakłada się nvm. Tauri CLI nie jest instalowane globalnie,
@@ -58,7 +58,7 @@ nie używa `sudo`, tylko instaluje do katalogu użytkownika: `~/.local` na macOS
 | `nvim/` | `~/.config/nvim` (symlink) | `%LOCALAPPDATA%\nvim` (junction) |
 | `wezterm/` | `~/.config/wezterm` (symlink) | `%USERPROFILE%\.config\wezterm` (junction) |
 | `btop/themes/` | `~/.config/btop/themes` (symlink); `btop.conf` dostaje tylko `color_theme = "custom"` | (nie linkuje) |
-| ustawienia Claude Code | dopisane do `~/.claude/settings.json`: hooki (Stop, Notification → `wezterm/claude-notify.sh`) i pasek statusu `ccusage statusline` (jeśli nie masz własnego); reszta ustawień zostaje, kopia `.bak-<data>` | (nie dopisuje) |
+| ustawienia Claude Code | dopisane do `~/.claude/settings.json`: hooki (Stop, Notification → `wezterm/claude-notify.sh`) i pasek statusu `ccusage statusline` (jeśli nie masz własnego); reszta ustawień zostaje, kopia `.bak-<data>` | to samo, hooki → `wezterm\claude-notify.ps1` |
 
 To linki, więc zmiany w repo działają od razu, bez ponownej instalacji. Istniejące configi skrypt
 przenosi do kopii zapasowej `*.bak-<data>`.
@@ -68,7 +68,7 @@ przenosi do kopii zapasowej `*.bak-<data>`.
 Skrypt dopisuje do `~/.zprofile` `~/.local/bin` (Claude Code, ewentualnie prettierd) i Homebrew
 (`brew shellenv`), także przy `--links`, a rustup dopisuje `~/.cargo/env` do `~/.zshenv`.
 Musi to być `~/.zprofile` albo `~/.zshenv`, a nie `~/.zshrc`, bo `Ctrl+a a` uruchamia `zsh -lc claude`,
-a `Ctrl+a m` `zsh -lc btop`, a taki shell nie czyta `~/.zshrc`.
+a `Ctrl+a M` `zsh -lc btop`, a taki shell nie czyta `~/.zshrc`.
 
 ## Pierwsze kroki
 

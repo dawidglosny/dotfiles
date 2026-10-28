@@ -1,42 +1,60 @@
--- Claude Code woła o uwagę: hook claude-notify.sh (Stop / Notification) ustawia zmienną claude_status
--- w swoim panelu. Jeśli na ten panel akurat nie patrzysz (inne okno, inna zakładka, schowany przez
--- Ctrl+a a, WezTerm w tle), przychodzi powiadomienie macOS, a pasek na dole pokazuje znacznik, aż
--- przejdziesz do Claude'a.
+-- Claude Code woła o uwagę: hook (claude-notify.sh na macOS, claude-notify.ps1 na Windowsie, wpisany do
+-- ~/.claude/settings.json przez install) zapisuje plik ~/.cache/wezterm-claude/<id panelu> ze statusem
+-- "done" albo "waiting". WezTerm sprawdza ten katalog przy odświeżaniu paska (co sekundę). Jeśli na ten panel
+-- akurat nie patrzysz (inne okno, inna zakładka, schowany przez Ctrl+a a, WezTerm w tle), przychodzi
+-- powiadomienie systemowe, a pasek na dole pokazuje znacznik, aż przejdziesz do Claude'a.
+-- Plik zamiast sekwencji do terminala, bo hook na Windowsie nie ma dostępu do terminala Claude'a.
 local wezterm = require 'wezterm'
 
 local M = {}
+
+M.dir = wezterm.home_dir .. '/.cache/wezterm-claude'
 
 local MESSAGES = {
   done = 'skończył',
   waiting = 'czeka na ciebie',
 }
 
--- Panele z niewidzianym statusem: pane_id → 'done' / 'waiting' (GLOBAL przeżywa przeładowanie configu)
+-- Panele z niewidzianym statusem: id panelu → 'done' / 'waiting' (GLOBAL przeżywa przeładowanie configu)
 local function pending()
   return wezterm.GLOBAL.claude_attention or {}
 end
 
-local function is_watching(window, pane)
-  return window:is_focused() and window:active_pane():pane_id() == pane:pane_id()
+local function is_watching(gui, pane_id)
+  return gui ~= nil and gui:is_focused() and gui:active_pane():pane_id() == pane_id
 end
 
-wezterm.on('user-var-changed', function(window, pane, name, value)
-  if name ~= 'claude_status' then return end
-  local status = value:match('^[^#]*')
-  if not MESSAGES[status] or is_watching(window, pane) then return end
+-- Odbiera nowe statusy z plików hooka; window służy tylko do pokazania powiadomienia
+local function poll(window)
+  local ok, files = pcall(wezterm.read_dir, M.dir)
+  if not ok then return end
   local list = pending()
-  list[tostring(pane:pane_id())] = status
+  for _, path in ipairs(files) do
+    local id = tonumber(path:match('([^/\\]+)$'))
+    local f = io.open(path, 'r')
+    local status = f and (f:read('a') or ''):match('%a+')
+    if f then f:close() end
+    os.remove(path)
+    local pane = id and wezterm.mux.get_pane(id)
+    if pane and MESSAGES[status] then
+      local mux_window = pane:tab() and pane:tab():window()
+      if not is_watching(mux_window and mux_window:gui_window(), id) then
+        list[tostring(id)] = status
+        local project = mux_window and mux_window:get_workspace() or ''
+        window:toast_notification('Claude Code', 'Claude ' .. MESSAGES[status] .. ' (' .. project .. ')', nil, 5000)
+      end
+    end
+  end
   wezterm.GLOBAL.claude_attention = list
-  local project = window:active_workspace()
-  window:toast_notification('Claude Code', 'Claude ' .. MESSAGES[status] .. ' (' .. project .. ')', nil, 5000)
-end)
+end
 
--- Czyści status panelu, na który patrzysz (i paneli, których już nie ma).
--- Zwraca tekst na pasek albo '' (np. "● Claude czeka na ciebie").
+-- Wołane z update-status: odbiera nowe statusy, czyści panel, na który patrzysz (i panele, których już nie ma).
+-- Zwraca tekst na pasek albo '' (np. " ● Claude czeka na ciebie ").
 function M.indicator(window)
-  local list, kept, status = pending(), {}, nil
+  poll(window)
+  local kept, status = {}, nil
   local active = window:is_focused() and tostring(window:active_pane():pane_id())
-  for id, value in pairs(list) do
+  for id, value in pairs(pending()) do
     if id ~= active and wezterm.mux.get_pane(tonumber(id)) then
       kept[id] = value
       if status ~= 'waiting' then status = value end -- "czeka" ważniejsze niż "skończył"

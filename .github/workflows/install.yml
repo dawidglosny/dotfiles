@@ -16,6 +16,10 @@ jobs:
         run: nvim --headless "+lua if vim.v.errmsg ~= '' then print(vim.v.errmsg) vim.cmd('cq') end" +qa
       - name: Config WezTerma się ładuje
         run: wezterm --config-file wezterm/wezterm.lua show-keys > /dev/null
+      - name: devtop czyta procesy
+        run: /usr/bin/python3 wezterm/devtop.py --once
+      - name: Hooki i pasek statusu Claude Code są w settings.json
+        run: jq -e '.hooks.Stop and .hooks.Notification and .statusLine' ~/.claude/settings.json
 
   windows:
     runs-on: windows-latest
@@ -29,3 +33,14 @@ jobs:
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           nvim --headless "+lua if vim.v.errmsg ~= '' then print(vim.v.errmsg) vim.cmd('cq') end" +qa
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: devtop czyta procesy
+        shell: powershell
+        run: |
+          py -3 wezterm\devtop.py --once
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Hooki i pasek statusu Claude Code są w settings.json
+        shell: powershell
+        run: |
+          $s = Get-Content (Join-Path $HOME '.claude\settings.json') -Raw | ConvertFrom-Json
+          if (-not ($s.hooks.Stop -and $s.hooks.Notification -and $s.statusLine)) { exit 1 }
+          $s.hooks.Stop[0].hooks[0].command

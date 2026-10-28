@@ -24,6 +24,9 @@ local PROJECT_ROOTS = {
   '~/work',
 }
 
+-- Też dla devtop (Ctrl+a m), który grupuje procesy po tych katalogach
+M.roots = PROJECT_ROOTS
+
 local OVERRIDES_DIR = wezterm.config_dir .. '/projects'
 
 local function basename(path)

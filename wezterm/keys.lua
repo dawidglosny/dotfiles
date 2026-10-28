@@ -105,7 +105,7 @@ local function toggle_claude(window, pane)
   }, pane)
 end
 
--- ─── Leader m: btop w osobnej zakładce ───
+-- ─── Leader m (devtop) i Leader M (btop): monitory w osobnej zakładce ───
 -- Przechodzi do zakładki narzędzia, jeśli już jest w tym oknie (po tytule zakładki), inaczej otwiera nową.
 -- Jedna na okno, bo pokazuje cały komputer, a nie projekt. Zamknięcie narzędzia zamyka zakładkę.
 local function tool_tab(title, cmd)
@@ -116,18 +116,28 @@ local function tool_tab(title, cmd)
         return
       end
     end
-    if platform.is_windows then
-      window:toast_notification('WezTerm', title .. ' jest ustawiony tylko na macOS', nil, 4000)
-      return
-    end
     local tab = window:mux_window():spawn_tab { args = platform.shell_command(cmd) }
     tab:set_title(title)
     tab:activate()
   end)
 end
 
--- Bez btopa zakładka nie znika od razu, tylko mówi, jak go zainstalować
-local btop = tool_tab('btop', 'command -v btop >/dev/null || { echo "Brak btop: brew install btop"; read -r _; exit; }; exec btop')
+-- btop na macOS; bez niego zakładka nie znika od razu, tylko mówi, jak go zainstalować.
+-- Na Windowsie Menedżer zadań: btop4win nie ma pakietu w wingecie i trzyma config obok swojego .exe.
+local btop = platform.is_windows
+    and wezterm.action_callback(function() wezterm.background_child_process { 'taskmgr.exe' } end)
+  or tool_tab('btop', 'command -v btop >/dev/null || { echo "Brak btop: brew install btop"; read -r _; exit; }; exec btop')
+
+-- devtop.py: tylko rzeczy deweloperskie, pogrupowane (projekty z portami, edytory, przeglądarki, Docker).
+-- Ścieżki w apostrofach działają tak samo w zsh i w PowerShellu.
+local devtop_cmd = {
+  platform.is_windows and "py -3 '" .. wezterm.config_dir .. "\\devtop.py'"
+    or "exec /usr/bin/python3 '" .. wezterm.config_dir .. "/devtop.py'",
+}
+for _, root in ipairs(projects.roots) do
+  table.insert(devtop_cmd, "'" .. platform.expand(root) .. "'")
+end
+local devtop = tool_tab('devtop', table.concat(devtop_cmd, ' '))
 
 -- Leader u: wybór URL-a z ekranu i otwarcie w przeglądarce
 local open_url = act.QuickSelectArgs {
@@ -201,7 +211,8 @@ function M.apply(config)
     { key = 'u', mods = 'LEADER', action = open_url },
 
     -- Narzędzia
-    { key = 'm', mods = 'LEADER', action = btop },
+    { key = 'm', mods = 'LEADER', action = devtop },
+    { key = 'M', mods = 'LEADER|SHIFT', action = btop },
     { key = ':', mods = 'LEADER|SHIFT', action = act.ActivateCommandPalette },
     { key = 'R', mods = 'LEADER|SHIFT', action = act.ReloadConfiguration },
   }
