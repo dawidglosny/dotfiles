@@ -206,7 +206,9 @@ function M.apply(config)
   config.font = wezterm.font('JetBrains Mono') -- wbudowana w WezTerm
   config.color_schemes = { ['custom'] = custom }
   config.color_scheme = 'custom'
-  config.window_decorations = 'RESIZE' -- bez paska tytułu; okno przesuwa Cmd/Alt + przeciągnięcie (keys.lua)
+  -- Zwykły pasek tytułu: okno łapie się za górę. Bez niego ('RESIZE') macOS nie odsyłał okna na zewnętrzny
+  -- monitor po ponownym podłączeniu, jak robi z innymi oknami. Cmd/Alt + przeciągnięcie też działa (keys.lua).
+  config.window_decorations = 'TITLE | RESIZE'
   config.window_padding = { left = 20, right = 20, top = 0, bottom = 0 } -- paski Neovima przy samej krawędzi; od dołu patrz STICKER
   -- Nowe okno w znakach, nie w pikselach, więc pasuje do czcionki na obu systemach (domyślnie 80x24)
   config.initial_cols = 150

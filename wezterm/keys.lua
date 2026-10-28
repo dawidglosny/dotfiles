@@ -186,7 +186,7 @@ function M.apply(config)
     table.insert(config.keys, { key = tostring(i), mods = 'LEADER', action = act.ActivateTab(i - 1) })
   end
 
-  -- Okno nie ma paska tytułu, więc przesuwa się je z dowolnego miejsca: Cmd (Windows: Alt) + przeciągnięcie
+  -- Okno przesuwa się też z dowolnego miejsca, nie tylko za pasek tytułu: Cmd (Windows: Alt) + przeciągnięcie
   config.mouse_bindings = {
     {
       event = { Drag = { streak = 1, button = 'Left' } },
