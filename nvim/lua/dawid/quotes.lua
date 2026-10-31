@@ -1,5 +1,5 @@
--- Cytaty na ekranie startowym (plugins/starter.lua), przy każdym starcie losowany jest jeden.
--- Dopisuj własne: { "tekst", "autor" }
+-- Quotes for the start screen (plugins/starter.lua); one is picked at random on every start.
+-- Add your own: { "text", "author" }
 return {
     { "Talk is cheap. Show me the code.", "Linus Torvalds" },
     { "Premature optimization is the root of all evil.", "Donald Knuth" },

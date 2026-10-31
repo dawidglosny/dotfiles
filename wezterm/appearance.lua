@@ -1,16 +1,16 @@
--- Wygląd: motyw custom (zenbones stark ze srebrnym tekstem), pasek zakładek na dole jak w tmuxie, status
+-- Looks: the custom theme (zenbones stark with silver text), tab bar at the bottom like tmux, status
 local wezterm = require 'wezterm'
 local attention = require 'attention'
 
 local M = {}
 
--- Motyw "custom" jak w Neovimie: zenbones dark stark z tekstem w kolorze srebrnej folii aluminiowej
--- (paleta w nvim/lua/dawid/palette.lua). Kolory z extras/wezterm/Zenbones_dark.toml w repo zenbones;
--- tło stark (#171210, domyślny zenbones ma #1C1917), tekst srebrny zamiast #B4BDC3.
+-- The "custom" theme, same as in Neovim: zenbones dark stark with aluminium-foil silver text
+-- (palette in nvim/lua/dawid/palette.lua). Colors from extras/wezterm/Zenbones_dark.toml in the zenbones repo;
+-- stark background (#171210, default zenbones uses #1C1917), silver text instead of #B4BDC3.
 local BACKGROUND = '#171210'
 
 local palette = {
-  fg = '#B7BFC7', -- hsluv(237, 13, 77) z nvim/lua/dawid/palette.lua
+  fg = '#B7BFC7', -- hsluv(237, 13, 77) from nvim/lua/dawid/palette.lua
   selection = '#37393B',
   comment = '#6C615B',
   blue = '#6099C0',
@@ -41,29 +41,29 @@ local colors = {
   muted = palette.comment,
 }
 
--- Naklejka w prawym dolnym rogu jak w Doki Theme: wycięta postać na przezroczystym tle, przygaszona,
--- żeby nie odciągała uwagi od kodu. Neovim ma przezroczyste tło, więc widać ją też pod kodem.
--- Domyślnie losowa, osobno dla każdego okna. Zmiana: :Sticker w Neovimie (konkretna, random albo none),
--- wybór trafia do stickers/.current (poza gitem).
--- Bez naklejki na stałe: STICKER = nil. Mocniej widoczna: wyższe opacity (1.0 = pełne kolory).
+-- Sticker in the bottom right corner like in Doki Theme: a cut-out character on a transparent background, dimmed
+-- so it does not distract from the code. Neovim has a transparent background, so it also shows under the code.
+-- Random by default, separately for every window. To change it: :Sticker in Neovim (a specific one, random or none),
+-- the choice is saved to stickers/.current (outside git).
+-- No sticker at all: STICKER = nil. More visible: a higher opacity (1.0 = full colors).
 local STICKER = {
   dir = wezterm.config_dir .. '/stickers',
-  default = 'random', -- gdy :Sticker jeszcze nic nie wybrał; może być też nazwa pliku, np. 'kot.png'
-  height = 215, -- szerokość wynika z proporcji obrazka
+  default = 'random', -- used until :Sticker picks something; can also be a file name, e.g. 'cat.png'
+  height = 215, -- the width follows the image proportions
   opacity = 0.2,
-  -- Stoi na pasku statusu Neovima: pod nim są linia poleceń i pasek zakładek (dolny margines okna
-  -- to 0, inaczej dół naklejki chowa się pod paskiem), więc 3 wiersze w górę. W wierszach, bo rozmiar
-  -- czcionki jest inny na macOS i Windowsie.
+  -- Sits on the Neovim statusline: below it are the command line and the tab bar (the bottom window padding
+  -- is 0, otherwise the bottom of the sticker hides under the bar), hence 3 rows up. In rows, because the font
+  -- size differs between macOS and Windows.
   bottom_offset = 3,
-  -- Od prawej krawędzi okna w kolumnach: za paskiem statusu jest jeszcze prawy margines (20 px) i niepełna
-  -- kolumna (okno rzadko dzieli się równo na znaki), więc 3 kolumny trzymają naklejkę nad paskiem.
+  -- From the right edge of the window in columns: past the statusline there is still the right padding (20 px) and
+  -- a partial column (the window rarely divides evenly into cells), so 3 columns keep the sticker above the bar.
   right_offset = 3,
 }
 local STICKER_STATE = STICKER and STICKER.dir .. '/.current'
 local NO_STICKER = 'none'
 local RANDOM_STICKER = 'random'
 
--- Szerokość i wysokość z nagłówka PNG (IHDR zaczyna się na 17. bajcie)
+-- Width and height from the PNG header (IHDR starts at byte 17)
 local function png_size(path)
   local f = io.open(path, 'rb')
   if not f then return nil end
@@ -73,7 +73,7 @@ local function png_size(path)
   return string.unpack('>I4I4', header, 17)
 end
 
--- Wybór z :Sticker (stickers/.current) albo STICKER.default: nazwa pliku, 'random' albo 'none'
+-- Choice from :Sticker (stickers/.current) or STICKER.default: a file name, 'random' or 'none'
 local function read_choice()
   local f = io.open(STICKER_STATE, 'r')
   local chosen = f and f:read('l') or STICKER.default
@@ -81,7 +81,7 @@ local function read_choice()
   return chosen
 end
 
--- Naklejka wspólna dla wszystkich okien albo nil (wyłączona, losowana per okno albo plik zniknął)
+-- A sticker shared by all windows, or nil (turned off, picked per window, or the file is gone)
 local function current_sticker()
   local chosen = read_choice()
   if chosen == NO_STICKER or chosen == RANDOM_STICKER or not png_size(STICKER.dir .. '/' .. chosen) then return nil end
@@ -117,23 +117,23 @@ local function sticker_layer(file)
 end
 
 local function background_with(file)
-  -- Własne warstwy tła zastępują tło z motywu, więc pierwsza warstwa to jego kolor
+  -- Custom background layers replace the theme background, so the first layer is its color
   return {
     { source = { Color = BACKGROUND }, width = '100%', height = '100%' },
     sticker_layer(file),
   }
 end
 
--- Tryb random: każde okno losuje własną naklejkę, w miarę możliwości inną niż w pozostałych oknach, i trzyma
--- ją do zamknięcia (wezterm.GLOBAL przeżywa przeładowanie configu). Działa przez nadpisanie configu okna,
--- wywoływane przy każdym odświeżeniu statusu; gdy naklejka już jest ustawiona, nic nie robi.
+-- Random mode: every window draws its own sticker, different from the other windows when possible, and keeps
+-- it until it closes (wezterm.GLOBAL survives config reloads). Works by overriding the window config,
+-- called on every status update; when the sticker is already set, it does nothing.
 local function apply_window_sticker(window)
   if not STICKER then return end
   local id = tostring(window:window_id())
   local overrides = window:get_config_overrides() or {}
 
   if read_choice() ~= RANDOM_STICKER then
-    -- naklejka wspólna albo żadna: nadpisanie z trybu random by ją zasłoniło
+    -- shared sticker or none: an override from random mode would cover it
     if overrides.background then
       overrides.background = nil
       window:set_config_overrides(overrides)
@@ -155,7 +155,7 @@ local function apply_window_sticker(window)
     for _, name in ipairs(files) do
       if not taken[name] and name ~= previous then table.insert(free, name) end
     end
-    -- Wszystkie zajęte: wolno powtórzyć, byle nie poprzednią w tym oknie
+    -- All taken: repeating is fine, just not the previous one in this window
     if #free == 0 then
       for _, name in ipairs(files) do
         if name ~= previous then table.insert(free, name) end
@@ -173,10 +173,10 @@ local function apply_window_sticker(window)
   window:set_config_overrides(overrides)
 end
 
--- :Sticker w Neovimie (nvim/lua/dawid/sticker.lua) wysyła nazwę pliku jako zmienną użytkownika "sticker"
--- (OSC 1337 SetUserVar, jak IS_NVIM ze smart-splits). Zapis do stickers/.current i przeładowanie configu
--- zmienia naklejkę we wszystkich oknach i zostaje po restarcie. Po # jest znacznik czasu, żeby każde
--- wywołanie zmieniało wartość zmiennej, także przy powrocie do tej samej naklejki.
+-- :Sticker in Neovim (nvim/lua/dawid/sticker.lua) sends the file name as the user variable "sticker"
+-- (OSC 1337 SetUserVar, like IS_NVIM from smart-splits). Saving to stickers/.current and reloading the config
+-- changes the sticker in every window and survives a restart. A timestamp follows #, so every call
+-- changes the variable's value, even when switching back to the same sticker.
 if STICKER then
   wezterm.on('user-var-changed', function(window, _, name, raw)
     if name ~= 'sticker' then return end
@@ -184,14 +184,14 @@ if STICKER then
     local valid = value == NO_STICKER or value == RANDOM_STICKER
       or (value:match('^[^/\\]+%.png$') and png_size(STICKER.dir .. '/' .. value))
     if not valid then
-      window:toast_notification('WezTerm', 'Nie ma naklejki ' .. value, nil, 3000)
+      window:toast_notification('WezTerm', 'No sticker ' .. value, nil, 3000)
       return
     end
     local f = io.open(STICKER_STATE, 'w')
     if not f then return end
     f:write(value, '\n')
     f:close()
-    if value == RANDOM_STICKER then -- :Sticker random losuje od nowa, tylko w tym oknie
+    if value == RANDOM_STICKER then -- :Sticker random draws again, only in this window
       local id = tostring(window:window_id())
       wezterm.GLOBAL['sticker_previous_' .. id] = wezterm.GLOBAL['sticker_' .. id]
       wezterm.GLOBAL['sticker_' .. id] = nil
@@ -204,18 +204,18 @@ if STICKER then
 end
 
 function M.apply(config)
-  config.font = wezterm.font('JetBrains Mono') -- wbudowana w WezTerm
+  config.font = wezterm.font('JetBrains Mono') -- built into WezTerm
   config.color_schemes = { ['custom'] = custom }
   config.color_scheme = 'custom'
-  -- Zwykły pasek tytułu: okno łapie się za górę. Bez niego ('RESIZE') macOS nie odsyłał okna na zewnętrzny
-  -- monitor po ponownym podłączeniu, jak robi z innymi oknami. Cmd/Alt + przeciągnięcie też działa (keys.lua).
+  -- Regular title bar: the window is grabbed by its top. Without it ('RESIZE') macOS did not send the window back to
+  -- the external monitor after reconnecting it, as it does with other windows. Cmd/Alt + drag works too (keys.lua).
   config.window_decorations = 'TITLE | RESIZE'
-  config.window_padding = { left = 20, right = 20, top = 0, bottom = 0 } -- paski Neovima przy samej krawędzi; od dołu patrz STICKER
-  -- Nowe okno w znakach, nie w pikselach, więc pasuje do czcionki na obu systemach (domyślnie 80x24)
+  config.window_padding = { left = 20, right = 20, top = 0, bottom = 0 } -- Neovim bars right at the edge; for the bottom see STICKER
+  -- New window size in cells, not pixels, so it fits the font on both systems (default 80x24)
   config.initial_cols = 150
   config.initial_rows = 42
 
-  -- Naklejka wspólna (przypięta przez :Sticker); w trybie random ustawia ją każde okno osobno
+  -- Shared sticker (pinned with :Sticker); in random mode every window sets its own
   local sticker = STICKER and current_sticker()
   if sticker then config.background = background_with(sticker) end
 
@@ -225,7 +225,7 @@ function M.apply(config)
   config.tab_max_width = 32
 end
 
--- Tytuł zakładki w formacie "1:nazwa", jak w tmuxie
+-- Tab title as "1:name", like in tmux
 wezterm.on('format-tab-title', function(tab)
   local title = tab.tab_title
   if not title or title == '' then
@@ -234,14 +234,14 @@ wezterm.on('format-tab-title', function(tab)
   if #title > 20 then
     title = wezterm.truncate_right(title, 19) .. '…'
   end
-  -- ● przy zakładce, w której Claude skończył albo czeka (attention.lua)
+  -- ● next to the tab where Claude finished or is waiting (attention.lua)
   local mark = attention.tab_has_attention(tab) and '●' or ''
   return ' ' .. mark .. (tab.tab_index + 1) .. ':' .. title .. ' '
 end)
 
--- Lewa strona: workspace. Prawa: Claude czeka / skończył, leader / tryb + godzina.
+-- Left side: workspace. Right side: Claude waiting / done, leader / mode + time.
 wezterm.on('update-status', function(window)
-  apply_window_sticker(window) -- nowe okno dostaje swoją naklejkę przy pierwszym odświeżeniu statusu
+  apply_window_sticker(window) -- a new window gets its sticker on the first status update
   window:set_left_status(wezterm.format {
     { Foreground = { Color = colors.workspace } },
     { Text = '  ' .. window:active_workspace() .. '  ' },

@@ -1,13 +1,13 @@
--- Ctrl+h/j/k/l przechodzi między oknami Neovima, a na krawędzi
--- przeskakuje do sąsiedniego panelu WezTerma (jak vim-tmux-navigator).
+-- Ctrl+h/j/k/l moves between Neovim windows and, at the edge,
+-- jumps to the neighbouring WezTerm pane (like vim-tmux-navigator).
 --
--- Przypięte do ostatniej v2: od v3 obsługa WezTerma jest w osobnej wtyczce (backend-wezterm),
--- która jest jeszcze niestabilna. Bez niej Ctrl+l na krawędzi Neovima zawija kursor zamiast
--- przejść do panelu WezTerma. v2 robi to sama przez `wezterm cli`.
+-- Pinned to the last v2: since v3 WezTerm support lives in a separate plugin (backend-wezterm),
+-- which is still unstable. Without it Ctrl+l at the edge of Neovim wraps the cursor instead of
+-- moving to the WezTerm pane. v2 does this itself through `wezterm cli`.
 return {
     "mrjones2014/smart-splits.nvim",
     tag = "v2.1.1-final",
-    lazy = false, -- musi wystartować od razu, żeby WezTerm wiedział, że panel to Neovim
+    lazy = false, -- must start right away, so WezTerm knows the pane runs Neovim
     config = function()
         local ss = require("smart-splits")
         ss.setup({})
@@ -17,7 +17,7 @@ return {
         vim.keymap.set("n", "<C-k>", ss.move_cursor_up)
         vim.keymap.set("n", "<C-l>", ss.move_cursor_right)
 
-        -- Alt+h/j/k/l zmienia rozmiar okna
+        -- Alt+h/j/k/l resize the window
         vim.keymap.set("n", "<A-h>", ss.resize_left)
         vim.keymap.set("n", "<A-j>", ss.resize_down)
         vim.keymap.set("n", "<A-k>", ss.resize_up)

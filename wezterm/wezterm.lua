@@ -1,14 +1,14 @@
--- WezTerm: punkt wejścia
--- Lokalizacja: ~/.config/wezterm/wezterm.lua (Windows: %USERPROFILE%\.config\wezterm\)
+-- WezTerm: entry point
+-- Location: ~/.config/wezterm/wezterm.lua (Windows: %USERPROFILE%\.config\wezterm\)
 --
--- Struktura:
---   wezterm.lua     ← ten plik, ustawienia globalne i składanie modułów
---   platform.lua    ← różnice macOS / Windows
---   appearance.lua  ← wygląd, pasek zakładek, status
---   keys.lua        ← leader, skróty w stylu tmuxa, nawigacja z Neovimem
---   projects.lua    ← sessionizer, wybór i budowanie układów
---   layouts.lua     ← szablony układów (tauri, rust, node, default)
---   projects/*.lua  ← opcjonalne nadpisania dla pojedynczych projektów
+-- Structure:
+--   wezterm.lua     <- this file, global options and wiring the modules together
+--   platform.lua    <- macOS / Windows differences
+--   appearance.lua  <- looks, tab bar, status
+--   keys.lua        <- leader, tmux-style keys, navigation with Neovim
+--   projects.lua    <- sessionizer, picking and building layouts
+--   layouts.lua     <- layout templates (tauri, rust, node, default)
+--   projects/*.lua  <- optional overrides for single projects
 
 local wezterm = require 'wezterm'
 local config = wezterm.config_builder()

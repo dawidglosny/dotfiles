@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""devtop: co z rzeczy deweloperskich działa na komputerze i ile zjada. Ctrl+a m w WezTermie.
+"""devtop: which developer things are running on the computer and how much they use. Ctrl+a m in WezTerm.
 
-    python3 devtop.py [katalog_projektów ...]     (WezTerm przekazuje PROJECT_ROOTS z projects.lua)
-    python3 devtop.py --once                      jeden odczyt na standardowe wyjście, bez interfejsu
+    python3 devtop.py [project_dir ...]     (WezTerm passes PROJECT_ROOTS from projects.lua)
+    python3 devtop.py --once                one reading to standard output, without the UI
 
-Sekcje:
-  Projekty      procesy działające w katalogach projektów, po projekcie: komendy z terminala
-                (npm run dev, tauri dev...) z portami, Neovim z serwerami LSP, Claude Code (z tym,
-                co sam uruchomił). ⚠ = proces bez terminala, np. serwer, który przeżył zamknięcie
-                zakładki i trzyma port.
-  Edytory       VS Code, Cursor, Zed, WebStorm z wszystkimi procesami (rozszerzenia, serwery języków).
-  Przeglądarki  każda przeglądarka razem ze wszystkimi procesami kart.
-  Docker        maszyna wirtualna Dockera i kontenery z portami.
-  Inne porty    pozostałe procesy użytkownika, które nasłuchują na porcie.
+Sections:
+  Projects      processes running in project directories, per project: commands from a terminal
+                (npm run dev, tauri dev...) with ports, Neovim with LSP servers, Claude Code (with what
+                it started itself). ⚠ = a process without a terminal, e.g. a server that survived closing
+                its tab and holds a port.
+  Editors       VS Code, Cursor, Zed, WebStorm with all their processes (extensions, language servers).
+  Browsers      every browser together with all its tab processes.
+  Docker        the Docker virtual machine and containers with ports.
+  Other ports   remaining user processes that listen on a port.
 
-Klawisze: j/k albo strzałki wybór, x zamyka wybrany proces (z potwierdzeniem), q wyjście.
+Keys: j/k or arrows select, x kills the selected process (with confirmation), q quits.
 
-Bez dodatkowych paczek: procesy czyta bezpośrednio z systemu przez ctypes (macOS: libproc,
-Windows: Toolhelp i pamięć procesu). Na Windowsie interfejs potrzebuje windows-curses
-(install.ps1 go instaluje); --once działa bez niego.
+No extra packages: processes are read directly from the system through ctypes (macOS: libproc,
+Windows: Toolhelp and process memory). On Windows the UI needs windows-curses
+(install.ps1 installs it); --once works without it.
 """
 import collections
 import ctypes
@@ -31,21 +31,21 @@ import sys
 import threading
 import time
 
-REFRESH = 2.0  # sekundy
-DOCKER_REFRESH = 10.0  # docker ps jest wolniejszy, więc rzadziej
+REFRESH = 2.0  # seconds
+DOCKER_REFRESH = 10.0  # docker ps is slower, so less often
 WINDOWS = sys.platform == "win32"
 
-# Nazwy procesów małymi literami, bez .exe
+# Process names in lowercase, without .exe
 SHELLS = {"zsh", "-zsh", "bash", "-bash", "fish", "sh", "login", "pwsh", "powershell", "cmd", "nu"}
-# Procesy terminali: pod nimi komenda ma "swój" terminal. WezTerm uruchamia shelle przez wezterm-mux-server,
-# a na Windowsie między terminalem a shellem jest jeszcze conhost / OpenConsole.
+# Terminal processes: a command under them has "its own" terminal. WezTerm starts shells through wezterm-mux-server,
+# and on Windows there is also conhost / OpenConsole between the terminal and the shell.
 TERMINALS = {"wezterm-gui", "wezterm", "wezterm-mux-server", "terminal", "iterm2", "kitty", "ghostty", "alacritty",
              "windowsterminal", "openconsole", "conhost"}
-# Serwery językowe i narzędzia edytora rozpoznawane po nazwie procesu albo fragmencie komendy
+# Language servers and editor tools recognised by process name or a fragment of the command
 EDITOR_HINTS = ("vtsls", "tsserver", "language-server", "langserver", "-ls", "eslint", "tailwindcss",
                 "prettierd", "rust-analyzer", "lua-language-server", "stylua", "marksman", "copilot")
-# Aplikacje rozpoznawane po ścieżce programu, więc razem z procesami pomocniczymi:
-# macOS: "/<paczka>.app/", Windows: fragment katalogu instalacji
+# Apps recognised by the program path, so together with their helper processes:
+# macOS: "/<bundle>.app/", Windows: a fragment of the install directory
 EDITOR_APPS = {
     "VS Code": ("Visual Studio Code", r"\microsoft vs code"),
     "Cursor": ("Cursor", r"\programs\cursor"),
@@ -66,14 +66,14 @@ BROWSERS = {
 }
 DOCKER_APPS = {"Docker": ("Docker", r"\docker\docker"), "OrbStack": ("OrbStack", None)}
 DOCKER_NAMES = ("com.docker", "docker", "qemu", "vpnkit", "colima", "limactl")
-# Programy z portami, które nie są dev i tylko zaśmiecałyby "Inne porty"
+# Programs with ports that are not dev and would only clutter "Other ports"
 IGNORED_PORT_OWNERS = {"rapportd", "controlcenter", "sharingd", "wezterm", "wezterm-gui", "spotify", "svchost",
                        "lsass", "services", "wininit", "spoolsv", "system"}
 
 Proc = collections.namedtuple("Proc", "pid ppid name rss cpu_ns cwd exe args")
 
 
-# ─── Odczyt procesów: macOS (libproc) ───
+# ─── Reading processes: macOS (libproc) ───
 
 if sys.platform == "darwin":
     class _BsdInfo(ctypes.Structure):
@@ -102,16 +102,16 @@ if sys.platform == "darwin":
     _libc = ctypes.CDLL(None)
     _tb = _Timebase()
     _libc.mach_timebase_info(ctypes.byref(_tb))
-    _NS_PER_TICK = _tb.numer / _tb.denom  # czasy CPU z libproc są w jednostkach zegara Macha (na M1: 125/3 ns)
+    _NS_PER_TICK = _tb.numer / _tb.denom  # CPU times from libproc are in Mach clock units (on M1: 125/3 ns)
 
     def _cwd(pid):
         buf = ctypes.create_string_buffer(2352)  # struct proc_vnodepathinfo
         if _lib.proc_pidinfo(pid, 9, 0, buf, 2352) <= 0:  # PROC_PIDVNODEPATHINFO
             return ""
-        return buf.raw[152:1176].split(b"\0", 1)[0].decode(errors="replace")  # vip_path po vnode_info
+        return buf.raw[152:1176].split(b"\0", 1)[0].decode(errors="replace")  # vip_path after vnode_info
 
     def _exe_args(pid):
-        """Pełna ścieżka programu i argumenty (KERN_PROCARGS2)."""
+        """Full program path and arguments (KERN_PROCARGS2)."""
         mib = (ctypes.c_int * 3)(1, 49, pid)  # CTL_KERN, KERN_PROCARGS2
         size = ctypes.c_size_t(0)
         if _libc.sysctl(mib, 3, None, ctypes.byref(size), None, 0) != 0 or not size.value:
@@ -126,7 +126,7 @@ if sys.platform == "darwin":
         return exe.decode(errors="replace"), [a.decode(errors="replace") for a in args]
 
     def read_processes():
-        """Procesy bieżącego użytkownika: pid → Proc."""
+        """Processes of the current user: pid -> Proc."""
         count = _lib.proc_listallpids(None, 0)
         buf = (ctypes.c_int * (count * 2))()
         count = _lib.proc_listallpids(buf, ctypes.sizeof(buf))
@@ -136,7 +136,7 @@ if sys.platform == "darwin":
                 continue
             info = _AllInfo()
             if _lib.proc_pidinfo(pid, 2, 0, ctypes.byref(info), ctypes.sizeof(info)) != ctypes.sizeof(info):
-                continue  # PROC_PIDTASKALLINFO: procesy innych użytkowników i systemu są niedostępne
+                continue  # PROC_PIDTASKALLINFO: processes of other users and the system are not accessible
             if info.bsd.uid != me:
                 continue
             name = (info.bsd.name or info.bsd.comm).decode(errors="replace")
@@ -146,7 +146,7 @@ if sys.platform == "darwin":
         return procs
 
     def listening_ports():
-        """pid → posortowane porty TCP, na których proces nasłuchuje."""
+        """pid -> sorted TCP ports the process listens on."""
         out = _run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"])
         ports, pid = collections.defaultdict(set), None
         for line in out.splitlines():
@@ -159,7 +159,7 @@ if sys.platform == "darwin":
         return {pid: sorted(p) for pid, p in ports.items()}
 
 
-# ─── Odczyt procesów: Windows (Toolhelp, pamięć procesu) ───
+# ─── Reading processes: Windows (Toolhelp, process memory) ───
 
 elif WINDOWS:
     from ctypes import wintypes
@@ -210,14 +210,14 @@ elif WINDOWS:
         return buf.raw[:done.value]
 
     def _unicode_string(handle, raw, offset):
-        """UNICODE_STRING z bloku parametrów procesu (64-bit): długość, bufor."""
+        """UNICODE_STRING from the process parameter block (64-bit): length, buffer."""
         length = struct.unpack_from("<H", raw, offset)[0]
         address = struct.unpack_from("<Q", raw, offset + 8)[0]
         data = _read(handle, address, length) if length and address else None
         return data.decode("utf-16-le", errors="replace") if data else ""
 
     def _cwd_cmdline(handle):
-        """Katalog roboczy i linia poleceń z PEB procesu (tylko procesy 64-bitowe)."""
+        """Working directory and command line from the process PEB (64-bit processes only)."""
         info, size = _BasicInfo(), wintypes.ULONG(0)
         if _ntdll.NtQueryInformationProcess(handle, 0, ctypes.byref(info), ctypes.sizeof(info), ctypes.byref(size)):
             return "", ""
@@ -242,7 +242,7 @@ elif WINDOWS:
             _k32.LocalFree(argv)
 
     def read_processes():
-        """Procesy, które da się otworzyć (czyli bieżącego użytkownika): pid → Proc."""
+        """Processes that can be opened (i.e. of the current user): pid -> Proc."""
         snapshot = _k32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
         entry, entries = _ProcessEntry(), []
         entry.dwSize = ctypes.sizeof(entry)
@@ -257,7 +257,7 @@ elif WINDOWS:
                 continue
             handle = _k32.OpenProcess(_QUERY | _VM_READ, False, pid) or _k32.OpenProcess(_QUERY_LIMITED, False, pid)
             if not handle:
-                continue  # procesy systemu i innych użytkowników
+                continue  # processes of the system and other users
             try:
                 times = [wintypes.FILETIME() for _ in range(4)]
                 if not _k32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
@@ -277,7 +277,7 @@ elif WINDOWS:
         return procs
 
     def listening_ports():
-        """pid → posortowane porty TCP, na których proces nasłuchuje (netstat -ano)."""
+        """pid -> sorted TCP ports the process listens on (netstat -ano)."""
         ports = collections.defaultdict(set)
         for line in _run(["netstat", "-ano", "-p", "TCP"]).splitlines() + \
                 _run(["netstat", "-ano", "-p", "TCPv6"]).splitlines():
@@ -292,13 +292,13 @@ elif WINDOWS:
 def _run(cmd):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=8,
-                              creationflags=0x08000000 if WINDOWS else 0).stdout  # bez okna konsoli
+                              creationflags=0x08000000 if WINDOWS else 0).stdout  # no console window
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
 
 def docker_containers():
-    """Kontenery z docker ps albo None, gdy Docker nie działa."""
+    """Containers from docker ps, or None when Docker is not running."""
     try:
         out = subprocess.run(["docker", "ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Status}}"],
                              capture_output=True, text=True, timeout=8, creationflags=0x08000000 if WINDOWS else 0)
@@ -308,7 +308,7 @@ def docker_containers():
 
 
 class DockerWatcher(threading.Thread):
-    """docker ps w tle, żeby nie spowalniać widoku."""
+    """docker ps in the background, so it does not slow down the view."""
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -320,18 +320,18 @@ class DockerWatcher(threading.Thread):
             time.sleep(DOCKER_REFRESH)
 
 
-# ─── Grupowanie ───
+# ─── Grouping ───
 
 Row = collections.namedtuple("Row", "label detail ports cpu rss pids warn")
 
 
 def base_name(proc):
-    """Nazwa procesu do porównań: małe litery, bez .exe."""
+    """Process name for comparisons: lowercase, without .exe."""
     return proc.name.lower()
 
 
 def short_command(proc):
-    """Czytelna nazwa komendy: "npm run dev", "vite", "tauri dev", "cargo run"."""
+    """Readable command name: "npm run dev", "vite", "tauri dev", "cargo run"."""
     if is_claude(proc):
         return "Claude Code"
     args = proc.args or [proc.name]
@@ -352,13 +352,13 @@ def is_editor(proc):
 
 
 def is_claude(proc):
-    # Natywny instalator na macOS uruchamia ~/.local/share/claude/versions/<wersja>, więc nazwa procesu to wersja
+    # The native installer on macOS runs ~/.local/share/claude/versions/<version>, so the process name is the version
     first = os.path.basename((proc.args[0] if proc.args else "").replace("\\", "/")).lower()
     return "claude" in (base_name(proc), first, first[:-4]) or "/claude/" in proc.exe.replace("\\", "/")
 
 
 def app_of(proc, apps):
-    """Nazwa aplikacji z apps, z której instalacji pochodzi proces, albo None."""
+    """Name of the app from apps whose installation the process comes from, or None."""
     exe = proc.exe.lower()
     for label, (bundle, windows_dir) in apps.items():
         if (f"/{bundle.lower()}.app/" in exe) or (WINDOWS and windows_dir and windows_dir in exe):
@@ -367,7 +367,7 @@ def app_of(proc, apps):
 
 
 def same_path(a, b):
-    """Porównanie ścieżek jak w systemie plików: bez wielkości liter (macOS i Windows domyślnie)."""
+    """Compares paths like the file system does: case-insensitive (macOS and Windows by default)."""
     return os.path.normpath(a).casefold() == os.path.normpath(b).casefold()
 
 
@@ -383,14 +383,14 @@ class Snapshot:
             before = prev.get(pid)
             self.cpu[pid] = max(0.0, (p.cpu_ns - before) / (elapsed * 1e9) * 100) if before is not None and elapsed else None
         self.used = set()
-        # Aplikacje najpierw: VS Code też ma procesy w katalogach projektów, a to nie są komendy z terminala
+        # Apps first: VS Code also has processes in project directories, and those are not terminal commands
         editors, browsers, docker = self.app_rows(EDITOR_APPS), self.app_rows(BROWSERS), self.docker_rows(containers)
         self.sections = [
-            ("Projekty", self.project_rows()),
-            ("Edytory", editors),
-            ("Przeglądarki", browsers),
+            ("Projects", self.project_rows()),
+            ("Editors", editors),
+            ("Browsers", browsers),
             ("Docker", docker),
-            ("Inne porty", self.other_port_rows()),
+            ("Other ports", self.other_port_rows()),
         ]
 
     def subtree(self, pid):
@@ -417,7 +417,7 @@ class Snapshot:
         path = os.path.normpath(cwd)
         folded = path.casefold()
         for root in self.roots:
-            if folded.startswith(root + os.sep):  # ~/projects i ~/Projects to ten sam katalog
+            if folded.startswith(root + os.sep):  # ~/projects and ~/Projects are the same directory
                 return path[len(root) + 1:].split(os.sep, 1)[0]
         return None
 
@@ -432,13 +432,13 @@ class Snapshot:
         return any(base_name(p) in TERMINALS for p in self.ancestors(pid))
 
     def has_project_ancestor(self, pid, project):
-        """Czy wyżej w drzewie jest już proces z tego projektu (inny niż shell)? Wtedy liczy się razem z nim,
-        np. vite pod npm run dev albo polecenia, które uruchamia Claude."""
+        """Is there already a process of this project higher up in the tree (other than a shell)? Then it counts with it,
+        e.g. vite under npm run dev, or the commands Claude runs."""
         return any(base_name(p) not in SHELLS and base_name(p) not in TERMINALS and self.project_of(p.cwd) == project
                    for p in self.ancestors(pid))
 
     def project_rows(self):
-        # Korzenie: najwyższy proces w projekcie (poza shellami i terminalem), reszta liczy się w jego drzewie.
+        # Roots: the topmost process in the project (except shells and the terminal), the rest counts in its tree.
         by_project = collections.defaultdict(list)
         for p in self.procs.values():
             project = self.project_of(p.cwd)
@@ -454,7 +454,7 @@ class Snapshot:
             first = True
             for p in sorted(commands, key=lambda p: p.pid):
                 orphan = not self.under_terminal(p.pid)
-                detail = short_command(p) + ("  (bez terminala)" if orphan else "")
+                detail = short_command(p) + ("  (no terminal)" if orphan else "")
                 rows.append(self.row(project if first else "", detail, self.subtree(p.pid), warn=orphan))
                 first = False
             if editor:
@@ -467,7 +467,7 @@ class Snapshot:
         return rows
 
     def app_rows(self, apps):
-        # Aplikacja z wszystkimi procesami ze swojej instalacji i tym, co one uruchomiły
+        # An app with all processes from its installation and whatever they started
         groups = collections.defaultdict(set)
         for p in self.procs.values():
             label = app_of(p, apps)
@@ -482,7 +482,7 @@ class Snapshot:
         app_pids = {pid for r in self.app_rows(DOCKER_APPS) for pid in r.pids}
         pids = sorted(app_pids | {p.pid for p in self.procs.values()
                                   if p.pid not in self.used and any(h in base_name(p) for h in DOCKER_NAMES)})
-        rows = [self.row("Docker", "maszyna wirtualna i usługi", pids)] if pids else []
+        rows = [self.row("Docker", "virtual machine and services", pids)] if pids else []
         for name, image, ports, status in containers or []:
             published = sorted({p.split("->")[0].rsplit(":", 1)[-1] for p in ports.split(", ") if "->" in p})
             rows.append(Row("", f"{name} ({image.split('/')[-1]})  {status}", [", ".join(published)] if published else [],
@@ -506,12 +506,10 @@ class Snapshot:
         return sum(cpus) if cpus else None, sum(r.rss for r in rows)
 
 
-# ─── Wyświetlanie ───
+# ─── Display ───
 
 def plural(n):
-    if n == 1:
-        return "1 proces"
-    return f"{n} procesy" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else f"{n} procesów"
+    return "1 process" if n == 1 else f"{n} processes"
 
 
 def fmt_mem(n):
@@ -528,8 +526,8 @@ def fmt_ports(ports, width=14):
 
 
 def lines(snapshot, width):
-    """Wiersze do wyświetlenia: (tekst, styl, Row albo None)."""
-    out = [(f"{'PROJEKT / APLIKACJA':<22} {'CO':<34} {'PORT':<14} {'CPU':>5} {'RAM':>8}", "head", None)]
+    """Lines to display: (text, style, Row or None)."""
+    out = [(f"{'PROJECT / APP':<22} {'WHAT':<34} {'PORT':<14} {'CPU':>5} {'RAM':>8}", "head", None)]
     for title, rows in snapshot.sections:
         if not rows:
             continue
@@ -542,7 +540,7 @@ def lines(snapshot, width):
             out.append((text[:width], "warn" if r.warn else "row", r if r.pids else None))
     cpu, rss = snapshot.total()
     out.append(("", None, None))
-    out.append((f"{'razem':<72}{fmt_cpu(cpu):>5} {fmt_mem(rss):>8}", "total", None))
+    out.append((f"{'total':<72}{fmt_cpu(cpu):>5} {fmt_mem(rss):>8}", "total", None))
     return out
 
 
@@ -574,13 +572,13 @@ def ui(screen, roots):
                 if choosable and y == choosable[selected]:
                     attr |= curses.A_REVERSE
                 screen.addnstr(y, 0, text, width - 1, attr)
-            help_text = message or "j/k wybór · x zamknij proces · q wyjście · ⚠ = bez terminala (zapomniany?)"
+            help_text = message or "j/k select · x kill process · q quit · ⚠ = no terminal (forgotten?)"
             screen.addnstr(height - 1, 0, help_text, width - 1, curses.A_DIM)
             screen.refresh()
             key = screen.getch()
             message = ""
             if key == -1:
-                break  # minął czas odświeżenia
+                break  # refresh interval passed
             if key in (ord("q"), 27):
                 return
             if key in (ord("j"), curses.KEY_DOWN):
@@ -589,23 +587,23 @@ def ui(screen, roots):
                 selected = max(selected - 1, 0)
             elif key == ord("x") and choosable:
                 row = view[choosable[selected]][2]
-                screen.addnstr(height - 1, 0, f"Zamknąć {row.detail} ({plural(len(row.pids))})? y/n ".ljust(width - 1),
+                screen.addnstr(height - 1, 0, f"Kill {row.detail} ({plural(len(row.pids))})? y/n ".ljust(width - 1),
                                width - 1, curses.color_pair(2) | curses.A_BOLD)
                 screen.timeout(-1)
                 if screen.getch() == ord("y"):
                     for pid in row.pids:
                         try:
-                            os.kill(pid, signal.SIGTERM)  # na Windowsie TerminateProcess
+                            os.kill(pid, signal.SIGTERM)  # TerminateProcess on Windows
                         except OSError:
                             pass
-                    message = f"Zamknięto {row.detail}"
+                    message = f"Killed {row.detail}"
                 screen.timeout(int(REFRESH * 1000))
                 break
 
 
 def main():
     if sys.platform != "darwin" and not WINDOWS:
-        sys.exit("devtop działa na macOS i Windowsie")
+        sys.exit("devtop runs on macOS and Windows")
     args = sys.argv[1:]
     roots = [os.path.realpath(os.path.expanduser(a)) for a in args if a != "--once"] or \
         [os.path.expanduser(p) for p in ("~/own/Projects", "~/projects", "~/work")]
@@ -619,11 +617,11 @@ def main():
     try:
         import curses
     except ImportError:
-        sys.exit("Brak modułu curses. Na Windowsie: py -m pip install --user windows-curses (robi to install.ps1)")
+        sys.exit("The curses module is missing. On Windows: py -m pip install --user windows-curses (install.ps1 does this)")
     curses.wrapper(ui, roots)
 
 
 if __name__ == "__main__":
     if WINDOWS:
-        sys.stdout.reconfigure(encoding="utf-8")  # polskie znaki i ⚠ w konsoli Windowsa
+        sys.stdout.reconfigure(encoding="utf-8")  # non-ASCII characters and ⚠ in the Windows console
     main()

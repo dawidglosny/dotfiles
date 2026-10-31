@@ -1,8 +1,8 @@
--- Integracja z Claude Code, jak rozszerzenie w VS Code:
--- Claude widzi otwarty plik i zaznaczenie, a zmiany pokazuje jako diff w Neovimie.
+-- Claude Code integration, like the VS Code extension:
+-- Claude sees the open file and the selection, and shows its changes as a diff in Neovim.
 --
--- Claude działa w panelu WezTerma obok (Leader a w WezTermie), dlatego
--- provider = "none". Jeśli Claude nie połączy się sam, wpisz w nim /ide.
+-- Claude runs in a WezTerm pane next to Neovim (Leader a in WezTerm), hence
+-- provider = "none". If Claude does not connect on its own, type /ide in it.
 return {
     "coder/claudecode.nvim",
     lazy = false,
@@ -10,9 +10,9 @@ return {
         terminal = { provider = "none" },
     },
     keys = {
-        { "<leader>cs", "<cmd>ClaudeCodeSend<cr>", mode = "v", desc = "Claude: wyślij zaznaczenie" },
-        { "<leader>cb", "<cmd>ClaudeCodeAdd %<cr>", desc = "Claude: dodaj bieżący plik" },
-        { "<leader>ca", "<cmd>ClaudeCodeDiffAccept<cr>", desc = "Claude: zaakceptuj diff" },
-        { "<leader>cd", "<cmd>ClaudeCodeDiffDeny<cr>", desc = "Claude: odrzuć diff" },
+        { "<leader>cs", "<cmd>ClaudeCodeSend<cr>", mode = "v", desc = "Claude: send selection" },
+        { "<leader>cb", "<cmd>ClaudeCodeAdd %<cr>", desc = "Claude: add current file" },
+        { "<leader>ca", "<cmd>ClaudeCodeDiffAccept<cr>", desc = "Claude: accept diff" },
+        { "<leader>cd", "<cmd>ClaudeCodeDiffDeny<cr>", desc = "Claude: reject diff" },
     },
 }

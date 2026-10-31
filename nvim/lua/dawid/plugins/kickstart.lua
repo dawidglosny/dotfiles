@@ -1,7 +1,7 @@
--- Dodatki podpatrzone w kickstart.nvim
+-- Extras borrowed from kickstart.nvim
 return {
     {
-        -- Zmiany z gita przy numerach linii (jak w VS Code), skoki między nimi, podgląd i cofanie
+        -- Git changes next to the line numbers (like in VS Code), jumping between them, preview and reset
         "lewis6991/gitsigns.nvim",
         event = "BufReadPre",
         opts = {
@@ -10,22 +10,22 @@ return {
                 local function map(lhs, rhs, desc)
                     vim.keymap.set("n", lhs, rhs, { buffer = buf, desc = desc })
                 end
-                map("]h", function() gs.nav_hunk("next") end, "Następna zmiana (git)")
-                map("[h", function() gs.nav_hunk("prev") end, "Poprzednia zmiana (git)")
-                map("<leader>gp", gs.preview_hunk, "Podgląd zmiany")
-                map("<leader>gr", gs.reset_hunk, "Cofnij zmianę")
-                map("<leader>ga", gs.stage_hunk, "Dodaj zmianę do commita (stage / unstage)")
-                map("<leader>gb", gs.blame_line, "Kto i kiedy zmienił tę linię")
-                -- Cofnięcie zmienia tylko bufor: nic nie jest zapisane, dopóki nie zrobisz :w, a u cofa
-                map("<leader>gR", gs.reset_buffer, "Cofnij wszystkie zmiany w pliku")
-                map("<leader>gq", function() gs.setqflist("all") end, "Wszystkie zmiany w repo (quickfix)")
+                map("]h", function() gs.nav_hunk("next") end, "Next hunk (git)")
+                map("[h", function() gs.nav_hunk("prev") end, "Previous hunk (git)")
+                map("<leader>gp", gs.preview_hunk, "Preview hunk")
+                map("<leader>gr", gs.reset_hunk, "Reset hunk")
+                map("<leader>ga", gs.stage_hunk, "Stage / unstage hunk")
+                map("<leader>gb", gs.blame_line, "Blame line")
+                -- Reset only changes the buffer: nothing is written until you :w, and u undoes it
+                map("<leader>gR", gs.reset_buffer, "Reset all changes in file")
+                map("<leader>gq", function() gs.setqflist("all") end, "All changes in repo (quickfix)")
             end,
         },
     },
     {
-        -- Postęp pracy LSP w rogu, np. "rust-analyzer: indexing 45%"
-        -- Do tego wszystkie powiadomienia (vim.notify: hardtime, lazy, conform...) jako okienko w prawym
-        -- górnym rogu zamiast znikającej linii na dole. :Fidget history pokazuje wcześniejsze.
+        -- LSP progress in the corner, e.g. "rust-analyzer: indexing 45%"
+        -- Plus all notifications (vim.notify: hardtime, lazy, conform...) as a popup in the top right
+        -- corner instead of a line at the bottom that disappears. :Fidget history shows earlier ones.
         "j-hui/fidget.nvim",
         event = "VeryLazy",
         opts = {
@@ -33,21 +33,21 @@ return {
                 override_vim_notify = true,
                 window = {
                     align = "top",
-                    y_padding = 1, -- pod paskiem kart
+                    y_padding = 1, -- below the tabline
                     border = "rounded",
-                    winblend = 0, -- pełne tło, żeby było widać na przezroczystym motywie
+                    winblend = 0, -- solid background, so it stands out on the transparent theme
                 },
             },
         },
     },
     {
-        -- Nawiasy, cudzysłowy i tagi wokół tekstu. Prefiks gs zamiast domyślnego s,
-        -- żeby nie zabierać natywnego s (zamień znak); gs domyślnie to nieprzydatne :sleep.
-        --   gsaiw"   otocz słowo cudzysłowem      gsd"   usuń cudzysłowy wokół
-        --   gsr"'    zamień " na '                gsa w zaznaczeniu: otocz zaznaczenie
+        -- Brackets, quotes and tags around text. The gs prefix instead of the default s,
+        -- so the native s (substitute character) stays; gs is the rarely useful :sleep by default.
+        --   gsaiw"   surround a word with quotes    gsd"   delete surrounding quotes
+        --   gsr"'    replace " with '               gsa in visual mode: surround the selection
         "nvim-mini/mini.surround",
         keys = {
-            { "gs", desc = "+otaczanie", mode = { "n", "x" } },
+            { "gs", desc = "+surround", mode = { "n", "x" } },
         },
         opts = {
             mappings = {

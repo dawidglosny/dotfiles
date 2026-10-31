@@ -1,13 +1,13 @@
--- Szablony układów, wybierane po plikach w katalogu projektu.
--- Wygrywa pierwszy pasujący, więc kolejność ma znaczenie (tauri ma też package.json).
+-- Layout templates, picked by the files in the project directory.
+-- The first match wins, so the order matters (a tauri project also has package.json).
 --
--- Każdy panel to { cmd = '...', run = true|false, node = true|false, split = 'Right', size = 0.4 }:
---   run = false  komenda jest tylko wpisana, Enter uruchamia ją, kiedy jest potrzebna
---   node = true  jeśli projekt ma .nvmrc, najpierw `nvm use` (poza Windowsem, nvm-windows nie czyta .nvmrc)
+-- Every pane is { cmd = '...', run = true|false, node = true|false, split = 'Right', size = 0.4 }:
+--   run = false  the command is only typed in, Enter runs it when you need it
+--   node = true  if the project has .nvmrc, run `nvm use` first (not on Windows, nvm-windows does not read .nvmrc)
 --
--- `p` to opis projektu: p.has('plik') sprawdza, czy plik istnieje w projekcie,
--- p.pm to menedżer pakietów wykryty po lockfile (npm, pnpm, yarn, bun),
--- p.first_script({ 'dev', 'start', 'dev:*' }) to pierwszy istniejący skrypt z package.json (albo nil).
+-- `p` describes the project: p.has('file') checks whether a file exists in the project,
+-- p.pm is the package manager detected from the lockfile (npm, pnpm, yarn, bun),
+-- p.first_script({ 'dev', 'start', 'dev:*' }) is the first existing script from package.json (or nil).
 
 local function code_tab()
   return {
@@ -19,13 +19,13 @@ local function code_tab()
   }
 end
 
--- Bez komendy (cmd = nil) zakładka dev to pusty shell
+-- Without a command (cmd = nil) the dev tab is an empty shell
 local function dev_tab(cmd)
   return { title = 'dev', panes = { { cmd = cmd, run = false, node = true } } }
 end
 
--- Skrypt do zakładki dev: nie każdy projekt ma "dev" (np. dev:dc, dev-server, monorepo z dev:portal).
--- start jest na końcu, bo często to wersja produkcyjna (build + node dist, next start)
+-- Script for the dev tab: not every project has "dev" (e.g. dev:dc, dev-server, a monorepo with dev:portal).
+-- start comes last because it is often the production version (build + node dist, next start)
 local DEV_SCRIPTS = { 'dev', 'dev:*', 'dev-*', 'serve', 'start' }
 
 local shell_tab = { title = 'shell', panes = { { node = true } } }
@@ -33,7 +33,7 @@ local shell_tab = { title = 'shell', panes = { { node = true } } }
 return {
   {
     name = 'tauri',
-    -- src-tauri/ w zwykłym szablonie; tauri.conf.json w katalogu głównym przy płaskim układzie (np. erl-app)
+    -- src-tauri/ in the standard template; tauri.conf.json in the root for a flat layout (e.g. erl-app)
     detect = function(p) return p.has('src-tauri') or p.has('tauri.conf.json') end,
     tabs = function(p) return { code_tab(), dev_tab(p.pm .. ' run tauri dev'), shell_tab } end,
   },

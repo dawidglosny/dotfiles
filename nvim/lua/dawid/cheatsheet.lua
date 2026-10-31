@@ -1,6 +1,6 @@
--- spacja ? otwiera ściągę (CHEATSHEET.md z repo dotfiles) w oknie po prawej, tylko do czytania,
--- od razu na sekcji o Neovimie. Drugie spacja ? albo q w ściądze ją zamyka.
--- ~/.config/nvim to link do nvim/ w repo, więc ściąga leży katalog wyżej niż prawdziwa ścieżka configu.
+-- space ? opens the cheat sheet (CHEATSHEET.md from the dotfiles repo) read-only in a window on the right,
+-- scrolled to the Neovim section. A second space ? or q inside the cheat sheet closes it.
+-- ~/.config/nvim links to nvim/ in the repo, so the cheat sheet is one directory above the real config path.
 local config = vim.uv.fs_realpath(vim.fn.stdpath("config")) or vim.fn.stdpath("config")
 local path = vim.fs.dirname(config) .. "/CHEATSHEET.md"
 
@@ -17,7 +17,7 @@ local function toggle()
         return
     end
     if vim.fn.filereadable(path) == 0 then
-        vim.notify("Nie ma ściągi w " .. path, vim.log.levels.ERROR)
+        vim.notify("No cheat sheet at " .. path, vim.log.levels.ERROR)
         return
     end
     vim.cmd("botright vsplit " .. vim.fn.fnameescape(path))
@@ -25,15 +25,15 @@ local function toggle()
     vim.b.dawid_cheatsheet = true
     vim.bo.readonly = true
     vim.bo.modifiable = false
-    vim.bo.buflisted = false -- bez karty na pasku otwartych plików
-    vim.wo.wrap = false -- tabele zawinięte w wąskim oknie są nieczytelne; w bok przewija zl / zh
-    vim.wo.conceallevel = 2 -- bez znaczników ` i ** wokół skrótów
+    vim.bo.buflisted = false -- no tab in the open files bar
+    vim.wo.wrap = false -- wrapped tables are unreadable in a narrow window; zl / zh scroll sideways
+    vim.wo.conceallevel = 2 -- hide the ` and ** markers around keys
     vim.wo.number = false
     vim.wo.relativenumber = false
-    vim.wo.scrolloff = 0 -- inaczej scrolloff = 8 z set.lua nie pozwala ustawić nagłówka na samej górze
-    vim.keymap.set("n", "q", toggle, { buffer = true, desc = "Zamknij ściągę" })
+    vim.wo.scrolloff = 0 -- otherwise scrolloff = 8 from set.lua keeps the heading from reaching the top
+    vim.keymap.set("n", "q", toggle, { buffer = true, desc = "Close the cheat sheet" })
     vim.fn.search("^## Neovim", "w")
     vim.cmd("normal! zt")
 end
 
-vim.keymap.set("n", "<leader>?", toggle, { desc = "Ściąga ze skrótami (obok)" })
+vim.keymap.set("n", "<leader>?", toggle, { desc = "Cheat sheet (on the side)" })

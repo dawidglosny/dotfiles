@@ -1,15 +1,15 @@
--- "custom": zenbones dark stark z tekstem w kolorze srebrnej folii (nvim/colors/custom.lua,
--- paleta w lua/dawid/palette.lua). WezTerm ma te same kolory w wezterm/appearance.lua.
--- Powrót do zwykłego zenbones: colorscheme "zenbones" z vim.g.zenbones = { darkness = "stark" }
--- i paletą require("zenbones.palette").dark w apply_accents.
+-- "custom": zenbones dark stark with aluminium-foil silver text (nvim/colors/custom.lua,
+-- palette in lua/dawid/palette.lua). WezTerm has the same colors in wezterm/appearance.lua.
+-- Back to plain zenbones: colorscheme "zenbones" with vim.g.zenbones = { darkness = "stark" }
+-- and the require("zenbones.palette").dark palette in apply_accents.
 --
--- Zenbones różnicuje kod odcieniami szarości i grubością, ale różnice są małe: słowa kluczowe i funkcje
--- mają ten sam odcień co tekst (kluczowe tylko pogrubione), a funkcje niewiele różnią się od zmiennych.
--- Tu zostają zasady zenbones, tylko jasności są rozsunięte (lush, jak w specs/dark.lua zenbones):
---   słowa kluczowe  fg          bold  →  fg.li(30) bold
---   funkcje         fg                →  fg.li(15)
---   typy            bg.li(58) (ciepła szarość z tła) → bg.li(66)
--- Zmienne (fg.da(14)), napisy i stałe (fg.da(24), kursywa) i komentarze zostają domyślne.
+-- Zenbones tells code apart with shades of gray and font weight, but the differences are small: keywords and
+-- functions share the text shade (keywords are only bold), and functions barely differ from variables.
+-- The zenbones rules stay, only the lightness levels are spread apart (lush, as in zenbones' specs/dark.lua):
+--   keywords   fg          bold  ->  fg.li(30) bold
+--   functions  fg                ->  fg.li(15)
+--   types      bg.li(58) (warm gray from the background) -> bg.li(66)
+-- Variables (fg.da(14)), strings and constants (fg.da(24), italic) and comments keep the defaults.
 
 local accents = {
     {
@@ -51,7 +51,7 @@ return {
     priority = 1000,
     config = function()
         vim.o.background = "dark"
-        -- Przezroczyste tło (jak u Primeagena): pod kodem widać tło WezTerma, czyli to samo
+        -- Transparent background (like ThePrimeagen's): the WezTerm background, the same color, shows under the code
         vim.g.custom = { transparent_background = true }
         vim.api.nvim_create_autocmd("ColorScheme", { pattern = "custom", callback = apply_accents })
         vim.cmd.colorscheme("custom")

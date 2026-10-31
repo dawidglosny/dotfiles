@@ -1,13 +1,13 @@
-# Hook Claude Code na Windowsie (Stop i Notification, wpisany do ~/.claude/settings.json przez install.ps1).
-# To samo co claude-notify.sh: zapisuje status dla panelu WezTerma, w którym działa Claude.
+# Claude Code hook on Windows (Stop and Notification, added to ~/.claude/settings.json by install.ps1).
+# Same as claude-notify.sh: saves the status for the WezTerm pane Claude runs in.
 #
-#   claude-notify.ps1 done      Claude skończył odpowiedź
-#   claude-notify.ps1 waiting   czeka na zgodę albo odpowiedź
+#   claude-notify.ps1 done      Claude finished its answer
+#   claude-notify.ps1 waiting   waiting for permission or an answer
 
 param([string]$Status)
 
-$null = $input | Out-String # dane hooka (JSON) na stdin nie są potrzebne
-if (-not $env:WEZTERM_PANE) { exit 0 } # Claude poza WezTermem
+$null = $input | Out-String # the hook data (JSON) on stdin is not needed
+if (-not $env:WEZTERM_PANE) { exit 0 } # Claude outside WezTerm
 $dir = Join-Path $HOME '.cache\wezterm-claude'
 New-Item -ItemType Directory -Force $dir | Out-Null
 Set-Content -Path (Join-Path $dir $env:WEZTERM_PANE) -Value $Status -NoNewline

@@ -1,5 +1,5 @@
--- LSP na wbudowanym API Neovima 0.11+ (zastępuje lsp-zero)
--- Serwery instaluje Mason (plugins/lsp.lua), tu tylko ustawienia i skróty.
+-- LSP on the built-in Neovim 0.11+ API (replaces lsp-zero)
+-- Mason installs the servers (plugins/lsp.lua); this file only has settings and keymaps.
 
 vim.lsp.config("lua_ls", {
     settings = {
@@ -9,7 +9,7 @@ vim.lsp.config("lua_ls", {
     },
 })
 
--- Clippy zamiast cargo check: ostrzeżenia z podpowiedziami idiomatycznego Rusta od razu w kodzie
+-- Clippy instead of cargo check: warnings with idiomatic Rust suggestions right in the code
 vim.lsp.config("rust_analyzer", {
     settings = {
         ["rust-analyzer"] = {
@@ -18,7 +18,7 @@ vim.lsp.config("rust_analyzer", {
     },
 })
 
--- Pliki z polem "$schema" (np. tauri.conf.json) używają własnego schematu, reszta bierze go ze SchemaStore
+-- Files with a "$schema" field (e.g. tauri.conf.json) use their own schema, the rest get one from SchemaStore
 vim.lsp.config("jsonls", {
     settings = {
         json = {
@@ -30,7 +30,7 @@ vim.lsp.config("jsonls", {
 
 vim.diagnostic.config({
     virtual_text = true,
-    -- ]d / [d od razu pokazują okienko z pełnym komunikatem błędu (pomysł z configu TJ DeVriesa)
+    -- ]d / [d immediately show a float with the full diagnostic message (idea from TJ DeVries' config)
     jump = {
         on_jump = function(diagnostic, bufnr)
             if diagnostic then vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false }) end
@@ -46,7 +46,7 @@ vim.diagnostic.config({
     },
 })
 
--- Twoje dawne skróty z lsp.on_attach
+-- The old keymaps from lsp.on_attach
 vim.api.nvim_create_autocmd("LspAttach", {
     callback = function(event)
         local opts = { buffer = event.buf }
@@ -58,6 +58,6 @@ vim.api.nvim_create_autocmd("LspAttach", {
         vim.keymap.set("n", "<leader>vrr", vim.lsp.buf.references, opts)
         vim.keymap.set("n", "<leader>vrn", vim.lsp.buf.rename, opts)
         vim.keymap.set("i", "<C-h>", vim.lsp.buf.signature_help, opts)
-        -- [d / ]d (poprzedni / następny błąd) są wbudowane w Neovima 0.11+
+        -- [d / ]d (previous / next diagnostic) are built into Neovim 0.11+
     end,
 })

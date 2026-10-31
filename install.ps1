@@ -1,10 +1,10 @@
-﻿# Instalacja na Windowsie: narzędzia z wingeta, linki do configów, wtyczki Neovima.
-# Można uruchamiać wielokrotnie: to, co już jest, zostaje pominięte.
+﻿# Setup on Windows: tools from winget, links to the configs, Neovim plugins.
+# Safe to run repeatedly: anything already in place is skipped.
 #
-#   .\install.ps1           wszystko
-#   .\install.ps1 -Links    tylko linki (bez wingeta i npm)
+#   .\install.ps1           everything
+#   .\install.ps1 -Links    only the links (no winget or npm)
 #
-# Linki to junctions, więc nie trzeba uprawnień administratora ani trybu dewelopera.
+# The links are junctions, so neither admin rights nor developer mode are needed.
 
 param([switch]$Links)
 
@@ -15,18 +15,18 @@ $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 function Info($msg) { Write-Host "==> $msg" -ForegroundColor Blue }
 function Warn($msg) { Write-Host "!!  $msg" -ForegroundColor Yellow }
 
-# Podlinkowuje $Name (z repo) jako $Target. Istniejący katalog trafia do kopii zapasowej.
+# Links $Name (from the repo) as $Target. An existing directory is moved to a backup.
 function Link($Name, $Target) {
     $src = Join-Path $Dotfiles $Name
     $item = Get-Item $Target -Force -ErrorAction SilentlyContinue
     if ($item -and $item.LinkType -and ($item.Target -eq $src)) {
-        Info "$Target już wskazuje na repo"
+        Info "$Target already points to the repo"
         return
     }
     New-Item -ItemType Directory -Force (Split-Path $Target) | Out-Null
     if ($item) {
         Rename-Item $Target "$Target.bak-$Stamp"
-        Warn "stary $Target przeniesiony do $Target.bak-$Stamp"
+        Warn "old $Target moved to $Target.bak-$Stamp"
     }
     New-Item -ItemType Junction -Path $Target -Target $src | Out-Null
     Info "$Target -> $src"
@@ -58,48 +58,48 @@ function Install-Tools {
         'BurntSushi.ripgrep.MSVC'
         'sharkdp.fd'
         'OpenJS.NodeJS.LTS'
-        'zig.zig'                 # kompilator C dla parserów treesittera
+        'zig.zig'                 # C compiler for treesitter parsers
         'JohnnyMorganz.StyLua'
         'Rustlang.Rustup'
-        'Microsoft.EdgeWebView2Runtime'   # Tauri; na Windowsie 11 zwykle już jest
-        'Python.Python.3.12'      # devtop (Ctrl+a m) i stickers/cut.py
+        'Microsoft.EdgeWebView2Runtime'   # Tauri; usually already present on Windows 11
+        'Python.Python.3.12'      # devtop (Ctrl+a m) and stickers/cut.py
     )
     foreach ($id in $packages) {
         winget list --id $id --exact --accept-source-agreements *> $null
         if ($LASTEXITCODE -eq 0) {
-            Info "$id już jest"
+            Info "$id is already installed"
         } else {
             Info "winget install $id"
             winget install --id $id --exact --silent --accept-package-agreements --accept-source-agreements
         }
     }
 
-    # Rust na Windowsie (i Tauri) potrzebuje linkera MSVC z Visual Studio Build Tools
+    # Rust on Windows (and Tauri) needs the MSVC linker from Visual Studio Build Tools
     $buildTools = 'Microsoft.VisualStudio.2022.BuildTools'
     winget list --id $buildTools --exact --accept-source-agreements *> $null
     if ($LASTEXITCODE -ne 0) {
-        Info "winget install $buildTools (C++, kilka GB, potrwa)"
+        Info "winget install $buildTools (C++, several GB, takes a while)"
         winget install --id $buildTools --exact --silent --accept-package-agreements --accept-source-agreements `
             --override '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
     }
     Refresh-Path
 
-    # devtop rysuje interfejs przez curses, którego Python na Windowsie nie ma w standardzie
+    # devtop draws its UI with curses, which Python on Windows does not ship with
     py -3 -c 'import curses' *> $null
     if ($LASTEXITCODE -ne 0) {
         Info 'pip install windows-curses (devtop)'
         py -3 -m pip install --user --quiet windows-curses
     }
 
-    # Gdy globalny prefix npm nie jest zapisywalny (np. Node zainstalowany dla wszystkich użytkowników),
-    # zamiast uprawnień administratora instalujemy do ~\.local\bin, które niżej trafia do PATH.
-    # Na Windowsie npm z --prefix kładzie binarki bezpośrednio w prefiksie, nie w podkatalogu bin.
+    # When the global npm prefix is not writable (e.g. Node installed for all users),
+    # we install into ~\.local\bin instead of requiring admin rights; it is added to PATH below.
+    # On Windows npm with --prefix puts binaries directly in the prefix, not in a bin subdirectory.
     $localBin = Join-Path $HOME '.local\bin'
     $npmArgs = @('-g')
     if (-not (Test-Writable (npm config get prefix))) {
         $npmArgs += @('--prefix', $localBin)
     }
-    # ccusage: zużycie Claude Code na pasku statusu Claude'a (Setup-Claude); globalnie, bo pasek odświeża się często
+    # ccusage: Claude Code usage on Claude's status line (Setup-Claude); installed globally, because the line refreshes often
     foreach ($pkg in @('tree-sitter-cli', '@fsouza/prettierd', 'ccusage')) {
         $bin = ($pkg -split '/')[-1] -replace '-cli$', ''
         if (-not (Get-Command $bin -ErrorAction SilentlyContinue) -and
@@ -115,20 +115,20 @@ function Install-Tools {
         Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
     }
 
-    # Claude Code (i ewentualnie pakiety npm) ląduje w ~\.local\bin, które musi być w PATH użytkownika
+    # Claude Code (and possibly npm packages) lands in ~\.local\bin, which must be in the user PATH
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (($userPath -split ';') -notcontains $localBin) {
         [Environment]::SetEnvironmentVariable('Path', "$userPath;$localBin", 'User')
-        Info "$localBin dopisane do PATH użytkownika"
+        Info "$localBin added to the user PATH"
     }
     Refresh-Path
 }
 
-# Claude Code, dopisywane do ~/.claude/settings.json bez ruszania reszty ustawień (drugi raz nic nie dubluje):
-# - hooki: gdy Claude skończy albo czeka, a ty jesteś gdzie indziej, WezTerm pokazuje powiadomienie
-#   i znacznik na pasku (wezterm/claude-notify.ps1, wezterm/attention.lua);
-# - pasek statusu z ccusage: model, koszt sesji / dnia / 5-godzinnego okna, czas do jego końca, kontekst.
-#   Własnego statusLine nie nadpisuje.
+# Claude Code, added to ~/.claude/settings.json without touching the other settings (a second run duplicates nothing):
+# - hooks: when Claude finishes or waits while you are elsewhere, WezTerm shows a notification
+#   and a marker in the bar (wezterm/claude-notify.ps1, wezterm/attention.lua);
+# - a ccusage status line: model, cost of the session / day / 5-hour window, time until it ends, context.
+#   An existing statusLine of your own is not overwritten.
 function Setup-Claude {
     $dir = Join-Path $HOME '.claude'
     $file = Join-Path $dir 'settings.json'
@@ -137,10 +137,10 @@ function Setup-Claude {
     try {
         $settings = if ($raw -and $raw.Trim()) { $raw | ConvertFrom-Json } else { [pscustomobject]@{} }
     } catch {
-        Warn "$file nie jest poprawnym JSON-em: ustawienia Claude Code pominięte"
+        Warn "$file is not valid JSON: Claude Code settings skipped"
         return
     }
-    # powershell (5.1) jest w każdym Windowsie; -File z Bypass, bo domyślna polityka blokuje skrypty
+    # powershell (5.1) ships with every Windows; -File with Bypass, because the default policy blocks scripts
     $script = Join-Path $HOME '.config\wezterm\claude-notify.ps1'
     $changed = $false
     if (-not $settings.PSObject.Properties['hooks']) {
@@ -165,9 +165,9 @@ function Setup-Claude {
     }
     if ($changed) {
         if (Test-Path $file) { Copy-Item $file "$file.bak-$Stamp" }
-        # Bez BOM: Windows PowerShell 5.1 dopisałby go przy -Encoding UTF8
+        # No BOM: Windows PowerShell 5.1 would add one with -Encoding UTF8
         [IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 20))
-        Info "Hooki i pasek statusu Claude Code w $file"
+        Info "Claude Code hooks and status line in $file"
     }
 }
 
@@ -177,8 +177,8 @@ Setup-Claude
 
 if (-not $Links) {
     Install-Tools
-    Info 'Wtyczki Neovima według lazy-lock.json'
+    Info 'Neovim plugins pinned by lazy-lock.json'
     nvim --headless '+Lazy! restore' +qa
 }
 
-Info 'Gotowe. Otwórz WezTerma i uruchom nvim, potem :Doctor'
+Info 'Done. Open WezTerm and run nvim, then :Doctor'

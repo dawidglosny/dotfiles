@@ -1,4 +1,4 @@
--- Twoje ustawienia z 2023, bez zmian poza ścieżką undodir działającą też na Windowsie
+-- Options from the 2023 config, unchanged except for an undodir path that also works on Windows
 local home = os.getenv("HOME") or os.getenv("USERPROFILE")
 
 vim.opt.guicursor = ""
@@ -17,7 +17,7 @@ vim.opt.wrap = false
 
 vim.opt.swapfile = false
 vim.opt.backup = false
-vim.opt.undodir = home .. "/.vim/undodir" -- zachowuje twoją dotychczasową historię
+vim.opt.undodir = home .. "/.vim/undodir" -- keeps the existing undo history
 vim.opt.undofile = true
 
 vim.opt.hlsearch = false
@@ -33,17 +33,17 @@ vim.opt.updatetime = 50
 
 vim.opt.colorcolumn = "80"
 
--- Nowe: plik zmieniony przez Claude Code wczytuje się sam po powrocie do bufora
+-- New: a file changed by Claude Code is reloaded when you come back to its buffer
 vim.opt.autoread = true
 vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter" }, { command = "checktime" })
 
--- Nowe (z kickstart.nvim): skopiowany tekst krótko błyska, widać, co trafiło do schowka
+-- New (from kickstart.nvim): yanked text flashes briefly, so you can see what was copied
 vim.api.nvim_create_autocmd("TextYankPost", {
     callback = function() vim.hl.on_yank() end,
 })
 
--- Nowe: po zmianie rozmiaru okna WezTerma (albo panelu) okna Neovima wyrównują się.
--- Bez tego całą różnicę szerokości dostaje jedno okno i proporcje się rozjeżdżają.
+-- New: Neovim splits are equalized when the WezTerm window (or pane) is resized.
+-- Otherwise one split absorbs the whole size change and the proportions drift.
 vim.api.nvim_create_autocmd("VimResized", {
     callback = function()
         local tab = vim.fn.tabpagenr()
@@ -52,10 +52,10 @@ vim.api.nvim_create_autocmd("VimResized", {
     end,
 })
 
--- Nowe: pusta linia nad tekstem każdego okna (winbar = " "), żeby kod nie kleił się do paska
--- otwartych plików. Bez okien pływających (Telescope, podpowiedzi): nowe okno kopiuje opcje
--- z bieżącego, więc pływające trzeba wyczyścić.
--- Sprawdza wszystkie okna karty, bo okno pływające często otwiera się bez wejścia do niego.
+-- New: an empty line above the text of every window (winbar = " "), so the code does not stick to the open
+-- files bar. Not for floating windows (Telescope, completion): a new window copies the options of the
+-- current one, so floating ones have to be cleared.
+-- Checks every window in the tab, because a floating window often opens without being entered.
 local function pad_windows()
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
         local winbar = vim.api.nvim_win_get_config(win).relative == "" and " " or ""
@@ -65,7 +65,7 @@ end
 vim.api.nvim_create_autocmd({ "VimEnter", "WinNew", "WinEnter", "BufWinEnter" }, {
     callback = function() vim.schedule(pad_windows) end,
 })
--- Odstęp w kolorze tła, a nie paska
+-- The gap uses the background color, not the bar's
 local function plain_winbar()
     vim.api.nvim_set_hl(0, "WinBar", { link = "Normal" })
     vim.api.nvim_set_hl(0, "WinBarNC", { link = "Normal" })

@@ -1,9 +1,9 @@
--- :Sticker zmienia naklejkę w prawym dolnym rogu WezTerma (wezterm/appearance.lua, obrazki w wezterm/stickers).
---   :Sticker          lista do wyboru
---   :Sticker kot      od razu ta naklejka (Tab podpowiada nazwy), :Sticker none wyłącza
---   :Sticker random   losowa, osobna w każdym oknie WezTerma (domyślnie); w bieżącym oknie od razu losuje nową
--- Neovim nie zmienia tła WezTerma sam: wysyła nazwę pliku jako zmienną użytkownika "sticker" (OSC 1337,
--- jak IS_NVIM ze smart-splits), a WezTerm zapisuje wybór i przeładowuje config.
+-- :Sticker changes the sticker in the bottom right corner of WezTerm (wezterm/appearance.lua, images in wezterm/stickers).
+--   :Sticker          pick from a list
+--   :Sticker cat      that sticker right away (Tab completes names), :Sticker none turns it off
+--   :Sticker random   random, separate in every WezTerm window (default); picks a new one in the current window right away
+-- Neovim cannot change the WezTerm background itself: it sends the file name as the user variable "sticker"
+-- (OSC 1337, like IS_NVIM from smart-splits), and WezTerm saves the choice and reloads its config.
 local dir = vim.fn.expand("~/.config/wezterm/stickers")
 local NONE = "none"
 local RANDOM = "random"
@@ -19,15 +19,15 @@ end
 
 local function send(name)
     if not vim.env.WEZTERM_PANE then
-        vim.notify("Naklejki działają tylko w WezTermie", vim.log.levels.WARN)
+        vim.notify("Stickers only work in WezTerm", vim.log.levels.WARN)
         return
     end
     if name ~= NONE and name ~= RANDOM and not vim.tbl_contains(stickers(), name) then
-        vim.notify("Nie ma naklejki " .. name .. " w " .. dir, vim.log.levels.ERROR)
+        vim.notify("No sticker " .. name .. " in " .. dir, vim.log.levels.ERROR)
         return
     end
     local file = (name == NONE or name == RANDOM) and name or name .. ".png"
-    -- Znacznik czasu po #, żeby WezTerm dostał zmianę także przy powrocie do tej samej naklejki
+    -- Timestamp after #, so WezTerm sees a change even when switching back to the same sticker
     local value = vim.base64.encode(file .. "#" .. vim.uv.hrtime())
     io.stdout:write("\027]1337;SetUserVar=sticker=" .. value .. "\007")
 end
@@ -38,9 +38,9 @@ vim.api.nvim_create_user_command("Sticker", function(opts)
         return
     end
     local choices = vim.list_extend({ RANDOM, NONE }, stickers())
-    local labels = { [RANDOM] = "losowa w każdym oknie", [NONE] = "bez naklejki" }
+    local labels = { [RANDOM] = "random in every window", [NONE] = "no sticker" }
     vim.ui.select(choices, {
-        prompt = "Naklejka",
+        prompt = "Sticker",
         format_item = function(item) return labels[item] or item end,
     }, function(choice)
         if choice then send(choice) end
@@ -48,8 +48,8 @@ vim.api.nvim_create_user_command("Sticker", function(opts)
 end, {
     nargs = "?",
     complete = function() return vim.list_extend({ RANDOM, NONE }, stickers()) end,
-    desc = "Zmień naklejkę w WezTermie",
+    desc = "Change the WezTerm sticker",
 })
 
--- :sticker małymi literami też działa (własne komendy Vima muszą zaczynać się wielką literą)
+-- Lowercase :sticker works too (user commands in Vim must start with an uppercase letter)
 vim.cmd([[cnoreabbrev <expr> sticker getcmdtype() ==# ':' && getcmdline() ==# 'sticker' ? 'Sticker' : 'sticker']])

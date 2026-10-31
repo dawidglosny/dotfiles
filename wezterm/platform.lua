@@ -1,4 +1,4 @@
--- Różnice między macOS a Windowsem w jednym miejscu
+-- All macOS / Windows differences in one place
 local wezterm = require 'wezterm'
 
 local M = {}
@@ -6,13 +6,13 @@ local M = {}
 M.is_windows = wezterm.target_triple:find('windows') ~= nil
 M.is_mac = wezterm.target_triple:find('darwin') ~= nil
 
--- Znak końca linii przy wysyłaniu komend do shella
+-- Line ending used when sending commands to the shell
 M.enter = M.is_windows and '\r' or '\n'
 
--- Uruchamia komendę przez shell logowania, żeby widzieć pełny PATH.
--- Na Macu WezTerm odpalony z Docka ma tylko systemowy PATH. "zsh -lc" czyta
--- ~/.zprofile (brew, ~/.local/bin z Claude Code), ale nie ~/.zshrc, więc ścieżki
--- potrzebne tym komendom muszą być w ~/.zprofile.
+-- Runs a command through a login shell to get the full PATH.
+-- On a Mac, WezTerm started from the Dock only has the system PATH. "zsh -lc" reads
+-- ~/.zprofile (brew, ~/.local/bin with Claude Code) but not ~/.zshrc, so the paths
+-- these commands need must be in ~/.zprofile.
 function M.shell_command(cmd)
   if M.is_windows then
     return { 'pwsh.exe', '-NoLogo', '-Command', cmd }
@@ -20,7 +20,7 @@ function M.shell_command(cmd)
   return { os.getenv('SHELL') or '/bin/zsh', '-lc', cmd }
 end
 
--- Rozwija ~ w ścieżkach z definicji projektów
+-- Expands ~ in paths from project definitions
 function M.expand(path)
   if not path then return nil end
   return (path:gsub('^~', wezterm.home_dir))
@@ -32,7 +32,7 @@ function M.apply(config)
     config.font_size = 11
   else
     config.font_size = 14
-    -- Lewy Option = Alt (skróty Neovima), prawy wpisuje polskie znaki
+    -- Left Option = Alt (Neovim keymaps), right Option types Polish characters
     config.send_composed_key_when_left_alt_is_pressed = false
     config.send_composed_key_when_right_alt_is_pressed = true
   end

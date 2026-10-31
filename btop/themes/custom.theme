@@ -1,5 +1,5 @@
-# Motyw "custom" dla btop: te same kolory co WezTerm i Neovim (wezterm/appearance.lua).
-# Tło puste = tło terminala (theme_background = False w btop.conf), więc widać też naklejkę.
+# The "custom" theme for btop: the same colors as WezTerm and Neovim (wezterm/appearance.lua).
+# Empty background = the terminal background (theme_background = False in btop.conf), so the sticker shows too.
 
 theme[main_bg]=""
 theme[main_fg]="#B7BFC7"

@@ -1,7 +1,7 @@
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
--- <leader>pv (eksplorator plików) jest teraz w plugins/oil.lua
+-- <leader>pv (file explorer) now lives in plugins/oil.lua
 
 vim.keymap.set("v", "J", ":m '>+1<CR>gv=gv")
 vim.keymap.set("v", "K", ":m '<-2<CR>gv=gv")
@@ -25,10 +25,10 @@ vim.keymap.set({ "n", "v" }, "<leader>d", [["_d]])
 vim.keymap.set("i", "<C-c>", "<Esc>")
 
 vim.keymap.set("n", "Q", "<nop>")
--- <leader>f (formatowanie) jest teraz w plugins/lsp.lua, przez conform + prettier
+-- <leader>f (format) now lives in plugins/lsp.lua, via conform + prettier
 
--- Quickfix: było <C-k>/<C-j>, ale te klawisze przejęła nawigacja między panelami.
--- Neovim 0.11+ ma też wbudowane ]q / [q.
+-- Quickfix: used to be <C-k>/<C-j>, but those keys now navigate between panes.
+-- Neovim 0.11+ also has built-in ]q / [q.
 vim.keymap.set("n", "<leader>qn", "<cmd>cnext<CR>zz")
 vim.keymap.set("n", "<leader>qp", "<cmd>cprev<CR>zz")
 vim.keymap.set("n", "<leader>k", "<cmd>lnext<CR>zz")
@@ -37,20 +37,20 @@ vim.keymap.set("n", "<leader>j", "<cmd>lprev<CR>zz")
 vim.keymap.set("n", "<leader>s", [[:%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>]])
 vim.keymap.set("n", "<leader>x", "<cmd>!chmod +x %<CR>", { silent = true })
 
--- Zamyka bieżący plik (jak zamknięcie karty w VS Code); okno zostaje z poprzednim plikiem.
--- Z niezapisanymi zmianami odmawia: najpierw :w albo :e! żeby je porzucić.
+-- Closes the current file (like closing a tab in VS Code); the window stays and shows the previous file.
+-- Refuses when there are unsaved changes: :w saves them first, :e! discards them.
 vim.keymap.set("n", "<leader>bd", function()
     local buf = vim.api.nvim_get_current_buf()
     if vim.bo[buf].modified then
-        vim.notify("Plik ma niezapisane zmiany: :w zapisuje, :e! porzuca", vim.log.levels.WARN)
+        vim.notify("The file has unsaved changes: :w saves, :e! discards", vim.log.levels.WARN)
         return
     end
     vim.cmd("bprevious")
     if vim.api.nvim_get_current_buf() == buf then vim.cmd("enew") end
     vim.cmd("bdelete " .. buf)
-end, { desc = "Zamknij plik" })
+end, { desc = "Close file" })
 
--- Szybki dostęp do configu
+-- Quick access to the config
 vim.keymap.set("n", "<leader>vpp", function()
     vim.cmd.edit(vim.fn.stdpath("config") .. "/lua/dawid/plugins")
 end)

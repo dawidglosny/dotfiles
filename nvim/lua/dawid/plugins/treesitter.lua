@@ -4,7 +4,7 @@ return {
         branch = "main",
         lazy = false,
         build = ":TSUpdate",
-        -- Lista w opts, żeby :Doctor mógł sprawdzić, czy wszystkie parsery są zainstalowane
+        -- The list is in opts so :Doctor can check that all parsers are installed
         opts = {
             parsers = {
                 "javascript", "typescript", "tsx", "rust", "lua", "vim", "vimdoc", "query",
@@ -25,8 +25,8 @@ return {
     },
     { "nvim-treesitter/nvim-treesitter-context", event = "BufReadPost", opts = {} },
     {
-        -- Obiekty tekstowe ze składni: daf usuwa funkcję, vif zaznacza jej wnętrze,
-        -- cic zmienia wnętrze klasy, via zaznacza argument itd.
+        -- Syntax-aware text objects: daf deletes a function, vif selects its body,
+        -- cic changes the body of a class, via selects an argument, etc.
         "nvim-treesitter/nvim-treesitter-textobjects",
         branch = "main",
         lazy = false,

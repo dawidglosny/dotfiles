@@ -1,13 +1,13 @@
--- Sessionizer w stylu ThePrimeagena + układy projektów
+-- ThePrimeagen-style sessionizer + project layouts
 --
--- Leader f pokazuje fuzzy-listę:
---   ● projekt [typ]  – workspace już otwarty, po prostu na niego wracasz
---   ○ projekt [typ]  – zamknięty, zostanie otwarty w swoim katalogu
+-- Leader f shows a fuzzy list:
+--   ● project [type]  – workspace already open, you just switch back to it
+--   ○ project [type]  – closed, it will be opened in its directory
 --
--- Każdy podkatalog z PROJECT_ROOTS jest projektem. Układ zakładek i paneli wybiera się
--- sam po plikach w projekcie (szablony w layouts.lua). Plik projects/<nazwa>.lua
--- może to nadpisać: wskazać inny szablon (layout = 'rust'), własne zakładki (tabs = {...})
--- albo katalog spoza PROJECT_ROOTS (cwd = '~/gdzies/indziej').
+-- Every subdirectory of PROJECT_ROOTS is a project. The layout of tabs and panes is picked
+-- automatically from the files in the project (templates in layouts.lua). A projects/<name>.lua
+-- file can override it: pick another template (layout = 'rust'), custom tabs (tabs = {...})
+-- or a directory outside PROJECT_ROOTS (cwd = '~/somewhere/else').
 
 local wezterm = require 'wezterm'
 local platform = require 'platform'
@@ -17,14 +17,14 @@ local mux = wezterm.mux
 
 local M = {}
 
--- Katalogi z repozytoriami. Te, których nie ma na danej maszynie, są pomijane.
+-- Directories with repositories. Those missing on a given machine are skipped.
 local PROJECT_ROOTS = {
   '~/own/Projects',
   '~/projects',
   '~/work',
 }
 
--- Też dla devtop (Ctrl+a m), który grupuje procesy po tych katalogach
+-- Also used by devtop (Ctrl+a m), which groups processes by these directories
 M.roots = PROJECT_ROOTS
 
 local OVERRIDES_DIR = wezterm.config_dir .. '/projects'
@@ -37,7 +37,7 @@ local function is_dir(path)
   return (pcall(wezterm.read_dir, path))
 end
 
--- Nadpisania z projects/*.lua
+-- Overrides from projects/*.lua
 local function load_overrides()
   local defs = {}
   local ok, files = pcall(wezterm.glob, OVERRIDES_DIR .. '/*.lua')
@@ -48,13 +48,13 @@ local function load_overrides()
       def.name = def.name or basename(file):gsub('%.lua$', '')
       defs[def.name] = def
     else
-      wezterm.log_error('Błąd w definicji projektu: ' .. file)
+      wezterm.log_error('Error in project definition: ' .. file)
     end
   end
   return defs
 end
 
--- Wszystkie projekty: katalogi z PROJECT_ROOTS + nadpisania spoza nich
+-- All projects: directories from PROJECT_ROOTS + overrides outside them
 local function collect_projects()
   local projects = load_overrides()
   for _, root in ipairs(PROJECT_ROOTS) do
@@ -73,7 +73,7 @@ local function collect_projects()
   return projects
 end
 
--- Opis projektu przekazywany do szablonów
+-- Project description passed to the templates
 local function describe(project)
   local dir = platform.expand(project.cwd)
   local function has(file)
@@ -88,7 +88,7 @@ local function describe(project)
   elseif has('bun.lock') or has('bun.lockb') then
     pm = 'bun'
   end
-  -- Skrypty z package.json, czytane dopiero przy pierwszym użyciu (lista projektów tylko sprawdza pliki)
+  -- Scripts from package.json, read only on first use (the project list only checks files)
   local scripts
   local function script_names()
     if scripts then return scripts end
@@ -105,7 +105,7 @@ local function describe(project)
     end
     return scripts
   end
-  -- Pierwszy istniejący skrypt z listy; 'dev:*' to pierwszy alfabetycznie skrypt z tym przedrostkiem
+  -- The first existing script from the list; 'dev:*' is the alphabetically first script with that prefix
   local function first_script(candidates)
     for _, want in ipairs(candidates) do
       local prefix = want:match('^(.*)%*$')
@@ -117,9 +117,9 @@ local function describe(project)
   return { name = project.name, dir = dir, has = has, pm = pm, first_script = first_script }
 end
 
--- Zwraca nazwę układu i jego zakładki
+-- Returns the layout name and its tabs
 local function resolve_layout(project)
-  if project.tabs then return 'własny', project.tabs end
+  if project.tabs then return 'custom', project.tabs end
   local p = describe(project)
   for _, layout in ipairs(layouts) do
     local chosen = project.layout and layout.name == project.layout
@@ -127,11 +127,11 @@ local function resolve_layout(project)
       return layout.name, layout.tabs(p)
     end
   end
-  wezterm.log_error('Nieznany układ "' .. tostring(project.layout) .. '" w projekcie ' .. project.name)
+  wezterm.log_error('Unknown layout "' .. tostring(project.layout) .. '" in project ' .. project.name)
   return 'default', layouts[#layouts].tabs(p)
 end
 
--- Uruchamia komendę panelu (albo tylko ją wpisuje, gdy run = false)
+-- Runs the pane command (or only types it in when run = false)
 local function start(pane, def, nvmrc)
   if def.node and nvmrc and not platform.is_windows then
     pane:send_text('nvm use --silent' .. platform.enter)
@@ -194,7 +194,7 @@ M.picker = wezterm.action_callback(function(window, pane)
   local active = {}
   for _, ws in ipairs(mux.get_workspace_names()) do
     active[ws] = true
-    -- doraźne workspace'y (np. "default") też są na liście
+    -- ad-hoc workspaces (e.g. "default") are on the list too
     projects[ws] = projects[ws] or { name = ws }
   end
 
@@ -215,9 +215,9 @@ M.picker = wezterm.action_callback(function(window, pane)
 
   window:perform_action(
     act.InputSelector {
-      title = 'Projekty',
+      title = 'Projects',
       fuzzy = true,
-      fuzzy_description = 'Projekt: ',
+      fuzzy_description = 'Project: ',
       choices = choices,
       action = wezterm.action_callback(function(win, p, id)
         if id then open_project(win, p, id, projects) end

@@ -1,13 +1,13 @@
 #!/bin/sh
-# Hook Claude Code (Stop i Notification, wpisany do ~/.claude/settings.json przez install.sh).
-# Zapisuje status dla panelu WezTerma, w którym działa Claude; attention.lua pokazuje wtedy powiadomienie
-# i znacznik na pasku, jeśli akurat nie patrzysz na ten panel.
+# Claude Code hook (Stop and Notification, added to ~/.claude/settings.json by install.sh).
+# Saves the status for the WezTerm pane Claude runs in; attention.lua then shows a notification
+# and a marker in the tab bar if you are not looking at that pane.
 #
-#   claude-notify.sh done      Claude skończył odpowiedź
-#   claude-notify.sh waiting   czeka na zgodę albo odpowiedź
+#   claude-notify.sh done      Claude finished its answer
+#   claude-notify.sh waiting   waiting for permission or an answer
 
-cat >/dev/null # dane hooka (JSON) na stdin nie są potrzebne
-[ -n "$WEZTERM_PANE" ] || exit 0 # Claude poza WezTermem
+cat >/dev/null # the hook data (JSON) on stdin is not needed
+[ -n "$WEZTERM_PANE" ] || exit 0 # Claude outside WezTerm
 dir="$HOME/.cache/wezterm-claude"
 mkdir -p "$dir" && printf '%s\n' "$1" > "$dir/$WEZTERM_PANE"
 exit 0

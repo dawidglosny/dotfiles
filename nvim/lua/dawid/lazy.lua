@@ -1,5 +1,5 @@
--- lazy.nvim zamiast Packera (Packer nie jest już rozwijany)
--- Każdy plik w lua/dawid/plugins/ to jedna wtyczka, odpowiednik dawnego after/plugin/
+-- lazy.nvim instead of Packer (Packer is no longer maintained)
+-- Every file in lua/dawid/plugins/ is one plugin, the equivalent of the old after/plugin/
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
     vim.fn.system({

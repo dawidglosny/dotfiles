@@ -1,237 +1,248 @@
-# Ściąga
+# Cheat sheet
 
-Dwa leadery:
-- **`Ctrl+a`** to leader WezTerma (panele, zakładki, projekty). Wciśnij i puść, potem drugi klawisz.
-- **`spacja`** to leader Neovima. Wciśnij spację i poczekaj sekundę, a which-key pokaże wszystkie skróty.
-  To samo działa po `g`, `z`, `[`, `]`, `Ctrl+w` oraz po `d` / `y` / `c` (podpowiada ruchy, np. `iw`, `i"`).
-- **`spacja ?`** otwiera tę ściągę w Neovimie po prawej, na sekcji o Neovimie. `q` albo znowu `spacja ?` zamyka.
+Two leaders:
+- **`Ctrl+a`** is the WezTerm leader (panes, tabs, projects). Press and release it, then the second key.
+- **`space`** is the Neovim leader. Press space and wait a second, and which-key shows every keymap.
+  The same works after `g`, `z`, `[`, `]`, `Ctrl+w` and after `d` / `y` / `c` (it suggests motions, e.g. `iw`, `i"`).
+- **`space ?`** opens this cheat sheet in Neovim on the right, at the Neovim section. `q` or `space ?` again closes it.
 
-`Alt` to **lewy** Option na Macu. Prawy dalej wpisuje polskie znaki.
+`Alt` is the **left** Option key on a Mac. The right one still types Polish characters.
 
 ---
 
-## Kod ↔ Claude: codzienny przepływ
+## Code ↔ Claude: the daily flow
 
 ```
-┌──────────── zakładka "code" ────────────┐
+┌──────────── tab "code" ─────────────────┐
 │  Neovim               │  Claude Code    │
 │                       │                 │
 │      Ctrl+h  ◄────────┼────────► Ctrl+l │
 └─────────────────────────────────────────┘
 ```
 
-| Chcę… | Skrót |
+| I want to… | Keys |
 |---|---|
-| otworzyć Claude'a obok kodu | `Ctrl+a a` (pierwszy raz w sesji wpisz w nim `/ide`) |
-| schować Claude'a i pokazać z powrotem | `Ctrl+a a` w Claudzie chowa go (kod na cały ekran, rozmowa trwa w tle), `Ctrl+a a` w kodzie pokazuje |
-| **przejść z kodu do Claude'a** | `Esc`, potem `Ctrl+l` |
-| **wrócić z Claude'a do kodu** | `Ctrl+h` |
-| powiększyć bieżący panel na cały ekran i z powrotem | `Ctrl+a z` |
-| wysłać Claude'owi zaznaczony kod | `V` (zaznacz linie), potem `spacja c s` |
-| dodać cały plik do rozmowy | `spacja c b` |
-| przyjąć / odrzucić zmianę od Claude'a (diff w Neovimie) | `spacja c a` / `spacja c d` |
-| zamknąć panel Claude'a | w Claudzie `/exit` albo `Ctrl+a x` |
+| open Claude next to the code | `Ctrl+a a` (the first time in a session, type `/ide` in it) |
+| hide Claude and show it again | `Ctrl+a a` in Claude hides it (code full screen, the conversation keeps running), `Ctrl+a a` in the code shows it |
+| **go from the code to Claude** | `Esc`, then `Ctrl+l` |
+| **go back from Claude to the code** | `Ctrl+h` |
+| zoom the current pane to full screen and back | `Ctrl+a z` |
+| send selected code to Claude | `V` (select lines), then `space c s` |
+| add the whole file to the conversation | `space c b` |
+| accept / reject a change from Claude (diff in Neovim) | `space c a` / `space c d` |
+| close the Claude pane | `/exit` in Claude or `Ctrl+a x` |
 
-> **Dlaczego `Ctrl+l` nie działa?** W trybie wpisywania (`-- INSERT --` na dole) Neovim przejmuje
-> `Ctrl+h` (podpowiedź sygnatury). Najpierw `Esc`, potem `Ctrl+h/j/k/l`.
+> **Why does `Ctrl+l` not work?** In insert mode (`-- INSERT --` at the bottom) Neovim takes
+> `Ctrl+h` (signature help). Press `Esc` first, then `Ctrl+h/j/k/l`.
 
-### W samym Claude Code
+### In Claude Code itself
 
-| Skrót | Co robi |
+| Keys | What it does |
 |---|---|
-| `@nazwa-pliku` | wskazuje plik w wiadomości |
-| `Esc` | przerywa Claude'a w trakcie odpowiedzi |
-| `Esc` `Esc` | cofa się do wcześniejszej wiadomości |
-| `Shift+Tab` | przełącza tryb (zwykły / akceptuj zmiany / plan) |
-| `Shift+Enter` | nowa linia bez wysyłania |
-| `Ctrl+v` | wkleja obrazek (zrzut ekranu) |
-| `!komenda` | uruchamia komendę w shellu |
-| `/ide`, `/clear`, `/help` | łączy z Neovimem, czyści rozmowę, pokazuje pomoc |
+| `@file-name` | points to a file in the message |
+| `Esc` | interrupts Claude mid-answer |
+| `Esc` `Esc` | goes back to an earlier message |
+| `Shift+Tab` | switches mode (normal / accept edits / plan) |
+| `Shift+Enter` | new line without sending |
+| `Ctrl+v` | pastes an image (screenshot) |
+| `!command` | runs a command in the shell |
+| `/ide`, `/clear`, `/help` | connects to Neovim, clears the conversation, shows help |
 
 ---
 
-## WezTerm (`Ctrl+a`, potem…)
+## WezTerm (`Ctrl+a`, then…)
 
-### Projekty
+### Projects
 
-| Klawisz | Co robi |
+| Key | What it does |
 |---|---|
-| `f` | **lista projektów**: pisz nazwę, Enter. `●` to projekt już otwarty, w nawiasie układ |
-| | otwarty projekt ma zakładki **code** (Neovim + Claude), **dev** (komenda wpisana, Enter ją startuje) i **shell** |
-| `s` | lista otwartych projektów (workspace'ów) |
-| `Tab` | następny otwarty projekt |
+| `f` | **project list**: type the name, Enter. `●` marks an open project, the layout is in brackets |
+| | an opened project has the tabs **code** (Neovim + Claude), **dev** (command typed in, Enter runs it) and **shell** |
+| `s` | list of open projects (workspaces) |
+| `Tab` | next open project |
 
-### Panele
+### Panes
 
-| Klawisz | Co robi |
+| Key | What it does |
 |---|---|
-| `Ctrl+h j k l` (bez leadera) | przejście do panelu w lewo / dół / górę / prawo. Gdy w tym kierunku nie ma panelu, klawisz trafia do programu, więc w shellu i w Claudzie po prawej działają `Ctrl+l` (czyść ekran), `Ctrl+k` (usuń do końca linii) i `Ctrl+j` (nowa linia) |
-| `\` / `-` | podział pionowy (panel obok) / poziomy (panel pod spodem) |
-| `z` | zoom panelu |
-| `r`, potem `h j k l`, na koniec `Esc` | zmiana rozmiaru |
-| `{` / `}` | zamiana paneli miejscami |
-| `x` | zamknięcie panelu |
-| `a` | Claude Code w panelu po prawej: otwiera, przechodzi do niego, a w nim chowa (działa dalej w tle). Gdy skończy albo czeka, a ty jesteś gdzie indziej: powiadomienie macOS i `● Claude …` na pasku. Na dole Claude'a: model, koszt sesji / dnia / 5-godzinnego okna limitu, czas do jego końca, zapełnienie kontekstu (ccusage) |
+| `Ctrl+h j k l` (no leader) | move to the pane left / down / up / right. With no pane in that direction the key goes to the program, so in the shell and in Claude on the right `Ctrl+l` (clear screen), `Ctrl+k` (kill to end of line) and `Ctrl+j` (newline) work |
+| `h j k l` | move to the pane left / down / up / right (always WezTerm, also from inside Neovim) |
+| `\` / `-` | vertical split (pane beside) / horizontal split (pane below) |
+| `z` | zoom the pane |
+| `r`, then `h j k l`, finally `Esc` | resize |
+| `{` / `}` | rotate panes |
+| `x` | close the pane |
+| `a` | Claude Code in a pane on the right: opens it, moves to it, and hides it when you are in it (it keeps running). When it finishes or waits while you are elsewhere: a macOS notification and `● Claude …` in the tab bar. At the bottom of Claude: model, cost of the session / day / 5-hour limit window, time until that window ends, context usage (ccusage) |
 
-### Zakładki
+### Tabs
 
-| Klawisz | Co robi |
+| Key | What it does |
 |---|---|
-| `c` | nowa zakładka |
-| `1`…`9` | zakładka o tym numerze |
-| `n` / `p` | następna / poprzednia |
-| `,` | zmiana nazwy |
-| `&` | zamknięcie |
+| `c` | new tab |
+| `1`…`9` | the tab with that number |
+| `n` / `p` | next / previous |
+| `,` | rename |
+| `&` | close |
 
-### Tekst na ekranie
+### Text on the screen
 
-| Klawisz | Co robi |
+| Key | What it does |
 |---|---|
-| `[` | tryb kopiowania: ruchy Vima, `v` zaznacz, `y` kopiuj, `/` szukaj, `Esc` wyjście |
-| `]` | wklej ze schowka |
-| `/` | szukaj w historii terminala |
-| `q` | quick select: ścieżki, hashe i liczby z ekranu dostają literki, wciśnięcie literki kopiuje |
-| `u` | wybierz URL z ekranu i otwórz go w przeglądarce |
+| `[` | copy mode: Vim motions, `v` select, `y` copy, `/` search, `Esc` exit |
+| `]` | paste from the clipboard |
+| `/` | search the terminal history |
+| `q` | quick select: paths, hashes and numbers on the screen get letters, pressing a letter copies |
+| `u` | pick a URL on the screen and open it in the browser |
 
-### Inne
+### Other
 
-| Klawisz | Co robi |
+| Key | What it does |
 |---|---|
-| `m` | **devtop**: co z rzeczy deweloperskich działa i ile zjada. Projekty (npm run dev, tauri dev z portami, Neovim + LSP, Claude), edytory, przeglądarki, Docker. ⚠ = proces bez terminala (zapomniany serwer); `x` zamyka wybrany, `q` wychodzi |
-| `M` | pełny monitor zasobów (btop; na Windowsie Menedżer zadań); `q` zamyka |
-| `:` | paleta komend |
-| `R` | przeładuj config |
-| `Cmd` + przeciągnij myszą (bez `Ctrl+a`) | przesuń okno WezTerma (Windows: `Alt`) |
-| `Ctrl+a` | wyślij `Ctrl+a` do programu |
+| `m` | **devtop**: which developer things are running and how much they use. Projects (npm run dev, tauri dev with ports, Neovim + LSP, Claude), editors, browsers, Docker. ⚠ = a process without a terminal (a forgotten server); `x` kills the selected one, `q` quits |
+| `M` | full resource monitor (btop; Task Manager on Windows); `q` closes |
+| `:` | command palette |
+| `R` | reload the config |
+| `Cmd` + mouse drag (without `Ctrl+a`) | move the WezTerm window (Windows: `Alt`) |
+| `Ctrl+a` | send `Ctrl+a` to the program |
 
 ---
 
 ## Neovim
 
-### Pliki i szukanie
+### Files and search
 
-| Skrót | Co robi | VS Code |
+| Keys | What it does | VS Code |
 |---|---|---|
-| `Ctrl+p` | pliki w gicie | `Cmd+P` |
-| `spacja p f` | wszystkie pliki (bez ukrytych i tych z .gitignore) | |
-| `spacja p e` | pliki `.env*` (także ukryte i z .gitignore) | |
-| `spacja p g` | szukanie tekstu na żywo | `Cmd+Shift+F` |
-| `spacja p s` | szukanie podanego słowa | |
-| `spacja p w` | szukanie słowa pod kursorem w całym projekcie | |
-| `spacja p r` | powrót do ostatniego wyszukiwania (ten sam tekst i pozycja) | |
-| `spacja p o` | ostatnio otwierane pliki | Open Recent |
-| `spacja p b` | otwarte pliki (bufory) | |
-| `spacja p d` | wszystkie błędy i ostrzeżenia, z podglądem | |
-| `spacja p k` | **szukanie skrótów** po opisie, np. „harpoon”, „git” | `Cmd+K Cmd+S` |
-| `Ctrl+n` | drzewo plików (pokaż / ukryj) | Explorer |
-| `spacja e` | przejście do drzewa | |
-| `-` / `spacja p v` | katalog bieżącego pliku w oil (to samo otwiera `nvim .`), szczegóły niżej | |
-| `spacja b f` | otwarte pliki (bufory) | |
-| `spacja g t` | pliki zmienione w gicie | |
+| `Ctrl+p` | files in git | `Cmd+P` |
+| `space p f` | all files (without hidden and gitignored ones) | |
+| `space p e` | `.env*` files (including hidden and gitignored ones) | |
+| `space p g` | live text search | `Cmd+Shift+F` |
+| `space p s` | search for a given word | |
+| `space p w` | search for the word under the cursor in the whole project | |
+| `space p r` | back to the last search (same text and position) | |
+| `space p o` | recently opened files | Open Recent |
+| `space p b` | open files (buffers) | |
+| `space p d` | all errors and warnings, with a preview | |
+| `space p k` | **search keymaps** by description, e.g. "harpoon", "git" | `Cmd+K Cmd+S` |
+| `space v h` | search Neovim help | |
+| `Ctrl+n` | file tree (show / hide) | Explorer |
+| `space e` | focus the tree | |
+| `-` / `space p v` | directory of the current file in oil (`nvim .` opens the same), details below | |
+| `space b f` | open files (buffers) | |
+| `space g t` | files changed in git | |
 
-W oknie wyszukiwania: `Ctrl+n` / `Ctrl+p` następny / poprzedni wynik, `Enter` otwórz,
-`Ctrl+v` / `Ctrl+x` otwórz obok / pod spodem, `Ctrl+u` / `Ctrl+d` przewijanie podglądu,
-**`Ctrl+q` wszystkie wyniki do listy quickfix** (potem `]q` / `[q`), `Esc` tryb normalny, drugi `Esc` zamyka.
+In the search window: `Ctrl+n` / `Ctrl+p` next / previous result, `Enter` open,
+`Ctrl+v` / `Ctrl+x` open beside / below, `Ctrl+u` / `Ctrl+d` scroll the preview,
+**`Ctrl+q` sends all results to the quickfix list** (then `]q` / `[q`), `Esc` normal mode, a second `Esc` closes.
 
-### Harpoon: 4 pliki pod ręką
+### Harpoon: 4 files at hand
 
-| Skrót | Co robi |
+| Keys | What it does |
 |---|---|
-| `spacja a` / `spacja A` | przypnij bieżący plik na koniec / na początek |
-| `Alt+1` … `Alt+4` | skocz do przypiętego pliku |
-| `Ctrl+e` | lista przypiętych (można edytować jak tekst, `dd` usuwa) |
+| `space a` / `space A` | pin the current file at the end / at the start |
+| `Alt+1` … `Alt+4` | jump to a pinned file |
+| `Ctrl+e` | list of pinned files (editable like text, `dd` removes) |
 
-### oil: pliki edytowane jak tekst
+### oil: files edited as text
 
-Otwiera się po `nvim .`, `-` i `spacja p v`. Zmieniasz tekst, a `:w` wykonuje zmiany na dysku
-(najpierw pokazuje ich listę do potwierdzenia, do tego czasu `u` cofa).
+Opens with `nvim .`, `-` and `space p v`. You edit the text, and `:w` applies the changes on disk
+(it shows the list of changes to confirm first; until then `u` undoes).
 
-| Chcę… | W oil |
+| I want to… | In oil |
 |---|---|
-| otworzyć plik / wejść do katalogu | `Enter` |
-| katalog wyżej | `-` |
-| zmienić nazwę | edytuj linię, np. `ciw` nowa-nazwa, potem `:w` |
-| usunąć | `dd`, potem `:w` |
-| nowy plik / katalog | `o` nazwa (z `/` na końcu to katalog), potem `:w` |
-| przenieść | `dd`, wejdź do innego katalogu, `p`, potem `:w` |
-| otworzyć obok | `Ctrl+s` |
-| podgląd bez otwierania / odśwież | `gp` / `gr` |
-| pokaż / ukryj ukryte pliki | `g.` |
-| wszystkie klawisze | `g?` |
+| open a file / enter a directory | `Enter` |
+| go up a directory | `-` |
+| rename | edit the line, e.g. `ciw` new-name, then `:w` |
+| delete | `dd`, then `:w` |
+| new file / directory | `o` name (a trailing `/` makes a directory), then `:w` |
+| move | `dd`, enter another directory, `p`, then `:w` |
+| open beside | `Ctrl+s` |
+| preview without opening / refresh | `gp` / `gr` |
+| show / hide hidden files | `g.` |
+| all keys | `g?` |
 
-### Kod (LSP)
+### Code (LSP)
 
-| Skrót | Co robi | VS Code |
+| Keys | What it does | VS Code |
 |---|---|---|
-| `gd` | definicja | F12 |
-| `Ctrl+o` / `Ctrl+i` | wstecz / naprzód po skokach | `Ctrl+-` |
-| `K` | dokumentacja pod kursorem | hover |
-| `spacja v r r` | gdzie użyte | Shift+F12 |
-| `spacja v r n` | zmiana nazwy | F2 |
-| `spacja v c a` | szybka poprawka | `Cmd+.` |
-| `spacja v d` | pokaż błąd pod kursorem | |
-| `]d` / `[d` | następny / poprzedni błąd, od razu z okienkiem pełnego komunikatu | F8 |
-| `spacja x x` | lista wszystkich błędów | Problems |
-| `spacja f` | formatuj (i tak formatuje się przy zapisie) | |
-| `Ctrl+h` (w trybie wpisywania) | podpowiedź sygnatury | |
-| `Ctrl+Space`, `Ctrl+n/p`, `Ctrl+y` | podpowiedzi: otwórz, wybierz, zatwierdź | |
+| `gd` | definition | F12 |
+| `Ctrl+o` / `Ctrl+i` | back / forward through jumps | `Ctrl+-` |
+| `K` | documentation under the cursor | hover |
+| `space v r r` | references | Shift+F12 |
+| `space v r n` | rename | F2 |
+| `space v c a` | quick fix | `Cmd+.` |
+| `space v d` | show the diagnostic under the cursor | |
+| `space v w s` | search symbols in the whole project | `Cmd+T` |
+| `]d` / `[d` | next / previous diagnostic, right away with a float showing the full message | F8 |
+| `space x x` | list of all diagnostics (Trouble) | Problems |
+| `space x q` | quickfix list in Trouble | |
+| `space f` | format (it also formats on save) | |
+| `Ctrl+h` (in insert mode) | signature help | |
+| `Ctrl+Space`, `Ctrl+n/p`, `Ctrl+y` | completion: open, select, accept | |
 
-### Edycja
+### Editing
 
-| Skrót | Co robi |
+| Keys | What it does |
 |---|---|
-| `daf` / `dif` | usuń funkcję / wnętrze funkcji (`c` zmienia, `v` zaznacza, `y` kopiuje) |
-| `dac` / `dic` | to samo dla klasy |
-| `daa` / `dia` | argument funkcji z przecinkiem / bez |
-| `J` / `K` w zaznaczeniu | przesuń zaznaczone linie w dół / górę |
-| `spacja y` | kopiuj do schowka systemowego |
-| `spacja p` w zaznaczeniu | wklej, nie tracąc tego, co było w schowku |
-| `spacja d` | usuń bez nadpisywania schowka |
-| `spacja s` | zamień słowo pod kursorem w całym pliku |
-| `gsaiw"` | otocz słowo cudzysłowem (`gsa` + obiekt + znak, np. `gsaiw)`, w zaznaczeniu `gsa"`) |
-| `gsd"` / `gsr"'` | usuń cudzysłowy wokół / zamień `"` na `'` (działa też z `)`, `]`, `}`, `t` dla tagów) |
-| `spacja u` | drzewo historii zmian (undotree) |
-| `Ctrl+c` | wyjście z trybu wpisywania (jak `Esc`) |
+| `daf` / `dif` | delete a function / its body (`c` changes, `v` selects, `y` copies) |
+| `dac` / `dic` | the same for a class |
+| `daa` / `dia` | a function argument with / without the comma |
+| `J` / `K` in visual mode | move the selected lines down / up |
+| `space y` / `space Y` | copy to the system clipboard / copy the whole line to it |
+| `space p` in visual mode | paste without losing what was in the register |
+| `space d` | delete without overwriting the register |
+| `space s` | replace the word under the cursor in the whole file |
+| `space r i` in visual mode | inline the selected variable (refactoring) |
+| `gsaiw"` | surround a word with quotes (`gsa` + text object + character, e.g. `gsaiw)`; in visual mode `gsa"`) |
+| `gsd"` / `gsr"'` | delete surrounding quotes / replace `"` with `'` (also works with `)`, `]`, `}`, `t` for tags) |
+| `space u` | undo history tree (undotree) |
+| `Ctrl+c` | leave insert mode (like `Esc`) |
 
-### Otwarte pliki (karty) i okna
+### Open files (tabs) and windows
 
-Każdy otwarty plik zostaje w tle i widać go na pasku na górze (`●` = niezapisane zmiany).
+Every opened file stays in the background and shows up in the bar at the top (`●` = unsaved changes).
 
-| Skrót | Co robi | VS Code |
+| Keys | What it does | VS Code |
 |---|---|---|
-| `Ctrl+6` | poprzedni plik i z powrotem (`:b#`, jeśli `Ctrl+6` nie działa) | `Ctrl+Tab` |
-| `]b` / `[b` | następny / poprzedni plik na pasku | |
-| `spacja p b` | lista otwartych plików z wyszukiwaniem | |
-| `spacja b d` | zamknij plik (z niezapisanymi zmianami odmawia) | `Cmd+W` |
-| `Ctrl+w v` / `:vsplit plik` | podział: drugi plik obok (w telescope `Ctrl+v`, w oil `Ctrl+s`) | Split Editor |
-| `Ctrl+w q` | zamknij okno (plik zostaje otwarty w tle) | |
+| `Ctrl+6` | previous file and back (`:b#` if `Ctrl+6` does not work) | `Ctrl+Tab` |
+| `]b` / `[b` | next / previous file in the bar | |
+| `space p b` | list of open files with search | |
+| `space b d` | close the file (refuses with unsaved changes) | `Cmd+W` |
+| `Ctrl+w v` / `:vsplit file` | split: a second file beside (`Ctrl+v` in telescope, `Ctrl+s` in oil) | Split Editor |
+| `Ctrl+w q` | close the window (the file stays open in the background) | |
 
-### Okna i reszta
+### Windows and the rest
 
-| Skrót | Co robi |
+| Keys | What it does |
 |---|---|
-| `Ctrl+h j k l` | między oknami Neovima i panelami WezTerma |
-| `Alt+h j k l` | zmiana rozmiaru okna |
-| `spacja g s` | git status (fugitive): `s` dodaje do commita, `cc` robi commit |
-| `]h` / `[h` | następna / poprzednia zmiana w pliku (znaczniki przy numerach linii) |
-| `spacja g p` / `spacja g r` | podgląd / cofnięcie zmiany pod kursorem |
-| `spacja g a` | dodaj zmianę pod kursorem do commita (drugi raz: wycofaj) |
-| `spacja g b` | kto i kiedy zmienił tę linię (blame) |
-| `spacja g B` | blame całego pliku: kolumna z autorem i datą przy każdej linii; Enter pokazuje commit, `q` zamyka |
-| `spacja g h` | historia pliku: commity po lewej (na dole ten, który go stworzył), po prawej zmienione linie; Enter otwiera tę wersję obok w porównaniu |
-| `spacja g h` w trybie `v` | historia tylko zaznaczonych linii |
-| `spacja g R` | cofnij wszystkie zmiany w pliku do ostatniego commita (tylko w buforze: `u` przywraca, `:w` zapisuje) |
-| `spacja g q` | lista wszystkich zmian w repo, także w nieotwartych plikach; Enter skacze, `]q` / `[q` dalej |
-| `]x` / `[x` | następny / poprzedni konflikt po merge albo rebase (górna wersja i dolna podświetlone) |
-| `spacja m o` / `spacja m t` | konflikt: zostaw naszą (górną) / weź ich (dolną). Przy rebase „nasza” to `main`, „ich” to twoje commity |
-| `spacja m b` / `spacja m 0` | konflikt: zostaw obie / usuń obie |
-| `spacja m l` | wszystkie konflikty w repo na liście (quickfix); po rozwiązaniu `:w` i `git add` |
-| `]q` / `[q` | następny / poprzedni wynik w quickfix |
-| `spacja t c` | zasłoń / odsłoń wartości w `.env` (domyślnie widoczne; zasłoń przed udostępnianiem ekranu) |
-| `nvim` (bez pliku) | ekran startowy: wpisz kilka liter albo cyfrę z Harpoona, Enter otwiera |
-| `:Fidget history` | wcześniejsze powiadomienia (okienka w prawym górnym rogu znikają po kilku sekundach) |
-| `:Hardtime toggle` | wyłącz / włącz podpowiedzi krótszych ruchów (np. „Use D instead of d$”) |
-| `:Doctor` | sprawdzenie całego configu |
-| `:Sticker` | zmiana naklejki w prawym dolnym rogu WezTerma (domyślnie losowa, osobna w każdym oknie); `:Sticker kot` przypina we wszystkich oknach (Tab podpowiada), `:Sticker random` losuje inną w tym oknie, `:Sticker none` wyłącza |
-| `:FormatToggle` | wyłącz / włącz formatowanie przy zapisie |
-| `:Mason`, `:Lazy` | serwery LSP, wtyczki |
+| `Ctrl+h j k l` | between Neovim windows and WezTerm panes |
+| `Alt+h j k l` | resize the window |
+| `space g s` | git status (fugitive): `s` stages, `cc` commits |
+| `]h` / `[h` | next / previous change in the file (markers next to the line numbers) |
+| `space g p` / `space g r` | preview / reset the change under the cursor |
+| `space g a` | stage the change under the cursor (again: unstage) |
+| `space g b` | who changed this line and when (blame) |
+| `space g B` | blame the whole file: a column with author and date next to every line; Enter shows the commit, `q` closes |
+| `space g h` | file history: commits on the left (the one that created the file at the bottom), changed lines on the right; Enter opens that version beside in diff mode |
+| `space g h` in visual mode | history of the selected lines only |
+| `space g R` | reset all changes in the file to the last commit (only in the buffer: `u` restores, `:w` writes) |
+| `space g q` | list of all changes in the repo, including unopened files; Enter jumps, `]q` / `[q` move on |
+| `space g d` | **review all changes** (diffview): files on the left, side-by-side diff; `Tab` / `Shift+Tab` next / previous file, `s` stages, `q` closes |
+| `space g H` | history of the whole repo in diffview (`Enter` on a commit shows its changes) |
+| `]x` / `[x` | next / previous conflict after a merge or rebase (the upper and lower versions are highlighted) |
+| `space m o` / `space m t` | conflict: keep ours (upper) / take theirs (lower). During a rebase "ours" is `main`, "theirs" are your commits |
+| `space m b` / `space m 0` | conflict: keep both / delete both |
+| `space m l` | all conflicts in the repo in a list (quickfix); after resolving, `:w` and `git add` |
+| `]q` / `[q` or `space q n` / `space q p` | next / previous quickfix item |
+| `space k` / `space j` | next / previous location list item |
+| `space t c` | hide / show values in `.env` (visible by default; hide them before sharing the screen) |
+| `space x` | make the current file executable (`chmod +x`) |
+| `space v p p` | open the config's plugin directory |
+| `space space` | reload (`:source`) the current file |
+| `nvim` (without a file) | start screen: type a few letters or a Harpoon digit, Enter opens |
+| `:Fidget history` | earlier notifications (the popups in the top right corner disappear after a few seconds) |
+| `:Hardtime toggle` | turn hints for shorter motions off / on (e.g. "Use D instead of d$") |
+| `:Doctor` | check the whole config |
+| `:Sticker` | change the sticker in the bottom right corner of WezTerm (random by default, separate in every window); `:Sticker cat` pins one in all windows (Tab completes), `:Sticker random` picks another in this window, `:Sticker none` turns it off |
+| `:FormatToggle` | turn format on save off / on |
+| `:Mason`, `:Lazy` | LSP servers, plugins |

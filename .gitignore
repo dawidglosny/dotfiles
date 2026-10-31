@@ -1,4 +1,5 @@
 .DS_Store
 *.bak-*
 wezterm/stickers/.current
+# Stickers are usually third-party artwork and the repo is public: images stay local only
 wezterm/stickers/*.png

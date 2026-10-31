@@ -1,10 +1,10 @@
--- Paleta motywu "custom": zenbones dark stark, tylko tekst w kolorze srebrnej folii aluminiowej
--- zamiast chłodnej szarości zenbones.
--- Tło, akcenty (rose, leaf, wood, water, blossom, sky) i wszystkie zasady motywu zostają z zenbones.
--- Wszystkie odcienie tekstu (słowa kluczowe, funkcje, zmienne, napisy) liczą się z `fg`, więc kolor zmienia się tu:
---   hsluv(barwa, nasycenie, jasność): 237, 13, 77 = folia aluminiowa #B8C0C8 (lekko niebieskie srebro;
---   zenbones ma 228, 10, 76). Wcześniej: 130, 24, 76 zielony; 201, 40, 68 morski.
--- WezTerm ma te same kolory w wezterm/appearance.lua.
+-- Palette of the "custom" theme: zenbones dark stark, only the text is aluminium-foil silver
+-- instead of the cool zenbones gray.
+-- Background, accents (rose, leaf, wood, water, blossom, sky) and all the theme rules come from zenbones.
+-- Every text shade (keywords, functions, variables, strings) is derived from `fg`, so this is where the color changes:
+--   hsluv(hue, saturation, lightness): 237, 13, 77 = aluminium foil #B8C0C8 (slightly blue silver;
+--   zenbones uses 228, 10, 76). Earlier: 130, 24, 76 green; 201, 40, 68 teal.
+-- WezTerm has the same colors in wezterm/appearance.lua.
 local hsluv = require("lush").hsluv
 local zen = require("zenbones.palette").dark
 

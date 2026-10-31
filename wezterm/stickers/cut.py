@@ -1,25 +1,26 @@
-"""Wycina postać z jednolitego tła i zapisuje ją jako naklejkę (PNG z przezroczystym tłem).
+"""Cuts a character out of a solid background and saves it as a sticker (PNG with a transparent background).
 
-    python3 wezterm/stickers/cut.py obrazek.png wezterm/stickers/nowa.png
+    python3 wezterm/stickers/cut.py image.png wezterm/stickers/new.png
 
-Kolor tła jest brany z pasów przy górnej i bocznych krawędziach, a tło usuwane wypełnianiem od krawędzi,
-więc kolor tła w środku postaci (np. oczy podobne do tła) zostaje. Działa dla grafik na jednolitym albo lekko
-teksturowanym tle, nie dla zdjęć. Obrazek z przezroczystym już tłem jest tylko przycinany i zmniejszany. Bez zewnętrznych bibliotek: czyta i zapisuje PNG samodzielnie (RGB i RGBA, 8 bit).
-Plik zapisany w wezterm/stickers/ od razu pojawia się w :Sticker w Neovimie.
+The background color is taken from strips along the top and side edges, and the background is removed with a
+flood fill from the edges, so background-colored areas inside the character (e.g. eyes) stay. Works for artwork on
+a solid or lightly textured background, not for photos. An image that already has a transparent background is only
+cropped and shrunk. No external libraries: PNG is read and written by this script (RGB and RGBA, 8 bit).
+A file saved in wezterm/stickers/ shows up in :Sticker in Neovim right away.
 """
 import collections
 import struct
 import sys
 import zlib
 
-HARD, SOFT = 38, 70  # odległość od koloru tła: poniżej HARD to tło, między HARD a SOFT półprzezroczysta krawędź
-MAX_SIZE = 450  # dłuższy bok wyniku; większe obrazki są zmniejszane
+HARD, SOFT = 38, 70  # distance from the background color: below HARD is background, between HARD and SOFT a semi-transparent edge
+MAX_SIZE = 450  # longer side of the result; bigger images are shrunk
 
 
 def read_png(path):
     data = open(path, "rb").read()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
-        sys.exit(f"{path}: to nie jest PNG")
+        sys.exit(f"{path}: not a PNG")
     pos, idat = 8, b""
     while pos < len(data):
         n, typ = struct.unpack(">I4s", data[pos:pos + 8])
@@ -27,8 +28,8 @@ def read_png(path):
         if typ == b"IHDR":
             w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", body)
             if depth != 8 or ctype not in (2, 6) or interlace:
-                sys.exit(f"{path}: obsługiwane są tylko PNG RGB/RGBA 8 bit bez przeplotu "
-                         "(inne najpierw przekonwertuj, np. `sips -s format png` na macOS)")
+                sys.exit(f"{path}: only non-interlaced 8-bit RGB/RGBA PNG is supported "
+                         "(convert others first, e.g. `sips -s format png` on macOS)")
         elif typ == b"IDAT":
             idat += body
         pos += 12 + n
@@ -70,7 +71,7 @@ def write_png(path, w, h, rows):
 
 
 def background_color(w, h, rows):
-    # Mediana z pasów 3-8 px od góry i boków: z pominięciem samej krawędzi, gdzie bywają linie po zrzucie ekranu
+    # Median of the strips 3-8 px from the top and sides, skipping the very edge, where screenshots often have lines
     samples = []
     for y in range(3, 9):
         samples += [tuple(rows[y][x * 4:x * 4 + 3]) for x in range(3, w - 3, 4)]
@@ -81,17 +82,17 @@ def background_color(w, h, rows):
 
 
 def has_transparent_border(w, h, rows):
-    # Obrazek już jest naklejką (np. PNG z internetu z przezroczystym tłem), gdy prawie cała ramka ma alfę 0
+    # The image already is a sticker (e.g. a PNG from the internet with a transparent background) when almost the whole frame has alpha 0
     border = [rows[y][x * 4 + 3] for x in range(w) for y in (0, h - 1)] + [rows[y][x * 4 + 3] for y in range(h) for x in (0, w - 1)]
     return sum(a == 0 for a in border) > 0.9 * len(border)
 
 
 def crop(w, h, rows):
-    # Przycięcie do nieprzezroczystych pikseli
+    # Crop to the non-transparent pixels
     ys = [y for y in range(h) if any(rows[y][x * 4 + 3] for x in range(w))]
     xs = [x for x in range(w) if any(rows[y][x * 4 + 3] for y in ys)]
     if not ys:
-        sys.exit("Nie zostało nic poza tłem: tło nie jest jednolite albo postać ma kolor tła")
+        sys.exit("Nothing but background is left: the background is not solid or the character has the background color")
     minx, maxx, miny, maxy = xs[0], xs[-1], ys[0], ys[-1]
     return [r[minx * 4:(maxx + 1) * 4] for r in rows[miny:maxy + 1]], maxx - minx + 1, maxy - miny + 1
 
@@ -101,8 +102,8 @@ def cut(w, h, rows, bg_color):
         r, i = rows[y], x * 4
         return sum((r[i + c] - bg_color[c]) ** 2 for c in range(3)) ** 0.5
 
-    # Wypełnianie od krawędzi. Ramka (2 px u góry i z boków, 1 px na dole) zawsze jest tłem,
-    # bo zrzuty ekranu mają tam często jasne linie; na dole bywa ucięta postać, więc tylko 1 px.
+    # Flood fill from the edges. The frame (2 px at the top and sides, 1 px at the bottom) is always background,
+    # because screenshots often have light lines there; the character is often cut off at the bottom, so only 1 px.
     bg = bytearray(w * h)
     q = collections.deque([(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)])
     while q:
@@ -116,7 +117,7 @@ def cut(w, h, rows, bg_color):
             if 0 <= nx < w and 0 <= ny < h and not bg[ny * w + nx]:
                 q.append((nx, ny))
 
-    # Tło przezroczyste, piksele postaci przy tle częściowo przezroczyste według podobieństwa do tła
+    # Transparent background; character pixels next to it are partly transparent depending on how close they are to the background
     for y in range(h):
         r = rows[y]
         for x in range(w):
@@ -131,7 +132,7 @@ def cut(w, h, rows, bg_color):
 
 
 def shrink(rows, w, h):
-    # Zmniejszenie o całkowitą krotność, średnia z kwadratu k x k ważona alfą (bez ciemnych obwódek)
+    # Shrink by an integer factor, alpha-weighted average of a k x k square (no dark outlines)
     k = -(-max(w, h) // MAX_SIZE)
     if k <= 1:
         return rows, w, h
@@ -162,16 +163,16 @@ def main():
     src, dst = sys.argv[1], sys.argv[2]
     w, h, rows = read_png(src)
     if has_transparent_border(w, h, rows):
-        print("tło już przezroczyste: tylko przycinanie i zmniejszanie")
+        print("background already transparent: only cropping and shrinking")
     else:
         bg_color = background_color(w, h, rows)
-        print("kolor tła: #%02x%02x%02x" % bg_color)
+        print("background color: #%02x%02x%02x" % bg_color)
         cut(w, h, rows, bg_color)
     rows, w, h = crop(w, h, rows)
     rows, w, h = shrink(rows, w, h)
     write_png(dst, w, h, rows)
-    print(f"zapisano {dst}: {w}x{h}")
-    print("wybór w Neovimie: :Sticker")
+    print(f"saved {dst}: {w}x{h}")
+    print("pick it in Neovim: :Sticker")
 
 
 if __name__ == "__main__":

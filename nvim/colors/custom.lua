@@ -1,5 +1,5 @@
--- Własny wariant zenbones według jego dokumentacji ("Create your own colorscheme").
--- Paleta jest w lua/dawid/palette.lua, ustawienia w vim.g.custom (jak vim.g.zenbones).
+-- Own zenbones flavor, following its docs ("Create your own colorscheme").
+-- The palette is in lua/dawid/palette.lua, options in vim.g.custom (like vim.g.zenbones).
 local colors_name = "custom"
 vim.g.colors_name = colors_name
 
