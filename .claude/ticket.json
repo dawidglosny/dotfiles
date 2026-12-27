@@ -1,0 +1,7 @@
+{
+  "tracker": "github",
+  "base": "main",
+  "branch": "ticket/{id}-{slug}",
+  "test": "cfg=$(mktemp -d) && ln -s \"$PWD/nvim\" \"$cfg/nvim\" && XDG_CONFIG_HOME=\"$cfg\" nvim --headless \"+lua if vim.v.errmsg ~= '' then print(vim.v.errmsg) vim.cmd('cq') end\" +qa && wezterm --config-file wezterm/wezterm.lua show-keys >/dev/null",
+  "commit_ref": "#{id}"
+}

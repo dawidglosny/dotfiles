@@ -6,7 +6,7 @@
 | [`wezterm/`](wezterm/README.md) | WezTerm: `Ctrl+a` leader, project list, layouts, navigation with Neovim |
 | [`nvim/`](nvim/README.md) | Neovim: LSP, Harpoon, Claude Code, Rust and Tauri, `:Doctor` |
 | `btop/` | a theme for the btop resource monitor in the WezTerm colors |
-| `claude/` | Claude Code status line: model, context, 5-hour and weekly limits (`statusline.sh`, `statusline.ps1`) |
+| [`claude/`](claude/README.md) | Claude Code: the status line (model, context, 5-hour and weekly limits) and the `/ticket` skill: from a ticket to a draft PR/MR |
 | `install.sh`, `Brewfile` | setup on macOS |
 | `install.ps1` | setup on Windows |
 | `.github/workflows/` | CI: setup on a clean macOS and Windows on every push |
@@ -59,6 +59,7 @@ does not use `sudo` but installs into the user directory instead: `~/.local` on 
 | `nvim/` | `~/.config/nvim` (symlink) | `%LOCALAPPDATA%\nvim` (junction) |
 | `wezterm/` | `~/.config/wezterm` (symlink) | `%USERPROFILE%\.config\wezterm` (junction) |
 | `btop/themes/` | `~/.config/btop/themes` (symlink); `btop.conf` only gets `color_theme = "custom"` | (not linked) |
+| `claude/skills/ticket/` | `~/.claude/skills/ticket` (symlink) | `%USERPROFILE%\.claude\skills\ticket` (junction) |
 | Claude Code settings | added to `~/.claude/settings.json`: hooks reporting Claude's state to WezTerm (→ `wezterm/claude-notify.sh`) and the status line `claude/statusline.sh` (replaces an old `ccusage statusline`, keeps any other of your own); the other settings stay, with a `.bak-<date>` copy | the same, with `wezterm\claude-notify.ps1` and `claude\statusline.ps1` |
 
 They are links, so changes in the repo apply right away, without reinstalling. Existing configs are

@@ -47,6 +47,7 @@ Two leaders:
 | `Ctrl+v` | pastes an image (screenshot) |
 | `!command` | runs a command in the shell |
 | `/ide`, `/clear`, `/help` | connects to Neovim, clears the conversation, shows help |
+| `/ticket 123` | takes ticket 123 to a draft PR/MR: plan and questions, worktree, code and tests, review by a second agent ([claude/README.md](claude/README.md)) |
 
 ---
 

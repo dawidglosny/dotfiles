@@ -188,6 +188,7 @@ function Setup-Claude {
 
 Link 'nvim' (Join-Path $env:LOCALAPPDATA 'nvim')
 Link 'wezterm' (Join-Path $HOME '.config\wezterm')
+Link 'claude\skills\ticket' (Join-Path $HOME '.claude\skills\ticket') # /ticket: from a ticket to a draft PR/MR
 Setup-Claude
 
 if (-not $Links) {

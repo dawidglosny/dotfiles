@@ -149,6 +149,7 @@ install_plugins() {
 link nvim "$HOME/.config/nvim"
 link wezterm "$HOME/.config/wezterm"
 link btop/themes "$HOME/.config/btop/themes"
+link claude/skills/ticket "$HOME/.claude/skills/ticket" # /ticket: from a ticket to a draft PR/MR
 setup_btop
 setup_claude
 ensure_path

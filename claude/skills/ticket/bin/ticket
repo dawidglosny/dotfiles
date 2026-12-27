@@ -1,0 +1,157 @@
+#!/bin/sh
+# Helper for the /ticket skill: fetches tickets through a tracker adapter and keeps an event log per ticket.
+# Plain sh without jq, so it also runs in Git Bash on Windows (Claude Code's shell there).
+#
+#   ticket start <tracker> <id>            fetch the ticket, save it and log "start"; prints the ticket JSON
+#   ticket event <id> <type> [key=value]…  append an event; type "stage" with name=<stage> also sets the stage
+#   ticket comment <id> <file>             post a comment to the ticket (the skill asks you first)
+#   ticket show <id>                       the saved ticket JSON
+#   ticket dir <id>                        the ticket's state directory
+#   ticket list                            tickets of this repository with their stage
+#
+# State: ${XDG_STATE_HOME:-~/.local/state}/claude-ticket/<repo>/<id>/
+#   ticket.json   the ticket as the adapter returned it
+#   tracker       the adapter name
+#   events.jsonl  one JSON object per line: {"ts","repo","ticket","type",...}; read by the WezTerm tab and the dashboard
+#   stage         the current stage (intake, clarify, branch, implement, review, mr, done, blocked)
+#
+# Trackers: trackers/<name>.sh next to bin/, with "get <id>" (prints normalized JSON) and "comment <id> <file>".
+
+set -eu
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+state_root="${XDG_STATE_HOME:-$HOME/.local/state}/claude-ticket"
+
+die() { printf 'ticket: %s\n' "$*" >&2; exit 1; }
+
+# The repository name, the same in every worktree (from the shared .git directory)
+repo_name() {
+  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || die "not in a git repository"
+  case "$common" in
+    */.git) basename "$(dirname "$common")" ;;
+    *) basename "$common" .git ;;
+  esac
+}
+
+ticket_dir() {
+  case "$1" in '' | */* | *..*) die "invalid ticket id: $1" ;; esac
+  printf '%s/%s/%s' "$state_root" "$(repo_name)" "$1"
+}
+
+# JSON string escaping: backslash, quote, tab, CR, newlines
+json_escape() {
+  printf '%s' "$1" | awk 'BEGIN { ORS = "" } {
+    gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
+    if (NR > 1) printf "\\n"
+    print
+  }'
+}
+
+# The first "key":"value" string in a JSON file, still escaped (valid inside a JSON string). Quotes inside JSON
+# strings are escaped, so only a real key matches; the top-level ticket fields are the only "title" / "url" keys
+# in the adapters' shape.
+json_field() {
+  awk -v key="\"$2\":\"" 'BEGIN { RS = "\001" } {
+    i = index($0, key); if (!i) exit
+    s = substr($0, i + length(key)); out = ""
+    for (j = 1; j <= length(s); j++) {
+      c = substr(s, j, 1)
+      if (c == "\\") { out = out c substr(s, j + 1, 1); j++; continue }
+      if (c == "\"") break
+      out = out c
+    }
+    print out
+  }' "$1" 2>/dev/null
+}
+
+# Appends {"ts","repo","ticket","type", key: value…} to events.jsonl
+log_event() {
+  dir="$1" id="$2" type="$3"
+  shift 3
+  line="{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"repo\":\"$(json_escape "$(repo_name)")\""
+  line="$line,\"ticket\":\"$(json_escape "$id")\",\"type\":\"$(json_escape "$type")\""
+  [ -n "${WEZTERM_PANE:-}" ] && line="$line,\"pane\":\"$WEZTERM_PANE\""
+  for pair in "$@"; do
+    case "$pair" in *=*) ;; *) die "expected key=value, got: $pair" ;; esac
+    key="${pair%%=*}"
+    value="${pair#*=}"
+    case "$key" in
+      *:) key="${key%:}" ;; # key:=value, the value is already JSON-escaped
+      *) value="$(json_escape "$value")" ;;
+    esac
+    case "$key" in '' | *[!A-Za-z0-9_]*) die "invalid key: $key" ;; esac
+    line="$line,\"$key\":\"$value\""
+  done
+  mkdir -p "$dir"
+  printf '%s}\n' "$line" >> "$dir/events.jsonl"
+}
+
+adapter() {
+  script="$here/trackers/$1.sh"
+  [ -f "$script" ] || die "no tracker adapter '$1' (available: $(ls "$here/trackers" | sed 's/\.sh$//' | tr '\n' ' '))"
+  printf '%s' "$script"
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  start)
+    [ $# -eq 2 ] || die "usage: ticket start <tracker> <id>"
+    tracker="$1" id="$2"
+    script="$(adapter "$tracker")"
+    dir="$(ticket_dir "$id")"
+    mkdir -p "$dir"
+    sh "$script" get "$id" > "$dir/ticket.json.tmp" || { rm -f "$dir/ticket.json.tmp"; die "could not fetch ticket $id from $tracker"; }
+    mv -f "$dir/ticket.json.tmp" "$dir/ticket.json"
+    printf '%s\n' "$tracker" > "$dir/tracker"
+    log_event "$dir" "$id" start tracker="$tracker" \
+      title:="$(json_field "$dir/ticket.json" title)" url:="$(json_field "$dir/ticket.json" url)"
+    printf 'intake\n' > "$dir/stage"
+    log_event "$dir" "$id" stage name=intake
+    cat "$dir/ticket.json"
+    printf '\n'
+    ;;
+  event)
+    [ $# -ge 2 ] || die "usage: ticket event <id> <type> [key=value]..."
+    id="$1" type="$2"
+    shift 2
+    dir="$(ticket_dir "$id")"
+    [ -d "$dir" ] || die "ticket $id was not started (ticket start <tracker> $id)"
+    log_event "$dir" "$id" "$type" "$@"
+    if [ "$type" = stage ]; then
+      for pair in "$@"; do
+        case "$pair" in name=*) printf '%s\n' "${pair#name=}" > "$dir/stage" ;; esac
+      done
+    fi
+    ;;
+  comment)
+    [ $# -eq 2 ] || die "usage: ticket comment <id> <file>"
+    dir="$(ticket_dir "$1")"
+    [ -f "$dir/tracker" ] || die "ticket $1 was not started"
+    sh "$(adapter "$(cat "$dir/tracker")")" comment "$1" "$2"
+    log_event "$dir" "$1" comment file="$2"
+    ;;
+  show)
+    [ $# -eq 1 ] || die "usage: ticket show <id>"
+    cat "$(ticket_dir "$1")/ticket.json"
+    ;;
+  dir)
+    [ $# -eq 1 ] || die "usage: ticket dir <id>"
+    ticket_dir "$1"
+    printf '\n'
+    ;;
+  list)
+    base="$state_root/$(repo_name)"
+    [ -d "$base" ] || exit 0
+    for d in "$base"/*/; do
+      [ -f "$d/stage" ] || continue
+      id="$(basename "$d")"
+      title="$(json_field "$d/ticket.json" title | sed 's/\\"/"/g')"
+      printf '%-10s %-10s %s\n' "$id" "$(cat "$d/stage")" "$title"
+    done
+    ;;
+  '' | -h | --help | help)
+    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *) die "unknown command: $cmd (ticket help)" ;;
+esac

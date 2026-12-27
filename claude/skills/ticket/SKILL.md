@@ -1,0 +1,182 @@
+---
+name: ticket
+description: Take a ticket from the issue tracker (GitHub Issues, Easy Redmine…) from reading to a draft pull/merge request ready for human review - clarify it with the user, implement it in its own worktree and branch, have an independent reviewer agent check it, fix what it finds, open a draft PR/MR. Use when the user says "/ticket 123", "take ticket 123", "do issue #45", "zrób ticket 123" or pastes a ticket link and asks to implement it.
+argument-hint: "<ticket id or URL>"
+---
+
+# /ticket: from a ticket to a draft PR/MR
+
+You take one ticket through seven stages and log every step, so the user can follow it (WezTerm tab, dashboard)
+and review it afterwards. The user reviews and merges; you never merge.
+
+The helper script is `bin/ticket` in this skill's directory (the base directory is given when the skill loads);
+below it is called `ticket`. Run it by its full path. `ticket help` lists its commands.
+
+## Hard rules
+
+- Never merge, never push to the base branch, never force-push, never close the ticket.
+- A PR/MR is always opened as a **draft**.
+- Posting anything to the tracker (questions, the PR link) only after the user says yes to that exact text.
+- Log every stage change and every notable step with `ticket event` (see "Events"). The log is the record the user
+  reviews from; a step that is not logged did not happen as far as they can see.
+- If you are stuck (tests you cannot fix, missing access, a contradiction in the ticket): log
+  `ticket event <id> stage name=blocked reason="..."`, tell the user what you need, and stop.
+
+## 0. Setup
+
+Read `.claude/ticket.json` in the repository if it exists. Every field is optional:
+
+```json
+{
+  "tracker": "github",
+  "base": "main",
+  "branch": "feature/{id}-{slug}",
+  "test": "npm test",
+  "lint": "npm run lint",
+  "commit_ref": "refs #{id}"
+}
+```
+
+Defaults when a field is missing:
+- `tracker`: `github` when `git remote get-url origin` is on github.com; otherwise ask the user which tracker.
+  Adapters available: the `trackers/` directory of this skill.
+- `base`: the remote's default branch: `git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`, or,
+  when that is not set, the `ref: refs/heads/<name>` line of `git ls-remote --symref origin HEAD`.
+- `branch`: `ticket/{id}-{slug}`, where `{slug}` is 3 to 5 lowercase words from the title joined with `-`.
+- `test` / `lint`: from CLAUDE.md, README, package.json, Cargo.toml, Makefile and the like. If none can be found,
+  ask the user in the clarify stage.
+- `commit_ref`: `#{id}` for GitHub, `refs #{id}` for Redmine.
+
+A ticket URL: take the id from it, and the tracker from its host.
+
+## 1. Intake
+
+```sh
+ticket start <tracker> <id>        # prints the ticket JSON and logs stage intake
+```
+
+Read the ticket: title, description, comments, labels. Then read CLAUDE.md and the code the ticket is about
+until you know where the change goes and how the area is tested.
+
+## 2. Clarify
+
+`ticket event <id> stage name=clarify`
+
+Write a short plan for the user:
+- **Goal**: one sentence.
+- **Acceptance criteria**: from the ticket; where it has none, your proposal, marked as such.
+- **Approach**: which files and why, in a few bullets.
+- **Tests**: what you add or change, and the commands you will run.
+- **Risks / out of scope**.
+
+Ask about real ambiguities only, with the question tool when you have it (several questions at once are fine).
+Log each one: `ticket event <id> question text="..."`, and each answer: `ticket event <id> answer text="..."`.
+Then ask for a go-ahead on the plan and wait for it. Log it as `ticket event <id> plan text="<the plan, short>"`.
+
+If the ticket itself is unclear in a way the author should settle, offer to post the questions as a comment:
+show the exact text, and only on a yes write it to a file and run `ticket comment <id> <file>`.
+
+## 3. Branch
+
+`ticket event <id> stage name=branch`
+
+Work in a separate worktree, so other tickets and the user's checkout are untouched:
+- If a worktree tool is available (EnterWorktree), use it with the name `ticket-<id>`, then rename the branch:
+  `git branch -m <branch>`.
+- Otherwise: `git worktree add .claude/worktrees/ticket-<id> -b <branch> origin/<base>` (after `git fetch origin`),
+  and work in that directory.
+- Either way, if `git check-ignore -q .claude/worktrees/x` fails, append `.claude/worktrees/` to the file that
+  `git rev-parse --git-path info/exclude` names (local, never committed), so the worktree does not show up as an
+  untracked directory in the main checkout.
+
+Log `ticket event <id> branch name=<branch> base=<base> path=<worktree path>`.
+
+## 4. Implement
+
+`ticket event <id> stage name=implement`
+
+- Follow the repository's conventions (CLAUDE.md, the code around the change).
+- Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`.
+  After each: `ticket event <id> commit sha=<short sha> message="<subject>"`.
+- Make sure the tests run **the worktree's code**, not an installed or linked copy (a config symlinked from
+  `~/.config`, a globally installed package, a running dev server from the main checkout). If the test command
+  would pick up such a copy, point it at the worktree (an environment variable, a path argument) and say so.
+- Run the tests and the lint. Log every run:
+  `ticket event <id> test command="<cmd>" result=pass|fail summary="<e.g. 41 passed, 2 failed: test_x, test_y>"`.
+- Repeat until they pass. Tests that already failed on the base branch: check that with a run on the base, log it
+  as `ticket event <id> note text="pre-existing failure: ..."` and say so in the PR/MR.
+
+## 5. Review
+
+`ticket event <id> stage name=review`
+
+Start an independent reviewer: a subagent with a fresh context (general-purpose), not you. Give it the prompt in
+`reviewer.md` from this skill's directory, filled in with: the path of the ticket JSON (`ticket dir <id>` +
+`/ticket.json`), the acceptance criteria from the plan, the worktree path, the base branch, and the test command.
+Do not give it your reasoning or your summary of the change: it judges the diff and the ticket on its own.
+
+For every finding it returns:
+1. Log it: `ticket event <id> finding fid=F1 severity=high|medium|low file="path:line" summary="..."`.
+2. Answer it: fix it (a commit, logged as above) or reject it with a concrete reason. Log the answer:
+   `ticket event <id> finding_answer fid=F1 outcome=fixed|rejected reason="..."`.
+   Every finding gets an answer; none is dropped silently.
+
+Run the tests again after the fixes. If something high or medium was fixed, run a second review round (round=2)
+limited to the new commits. At most two rounds; whatever is still open goes to the PR/MR as an open point.
+Log rounds as `ticket event <id> review round=1 findings=<n>`.
+
+## 6. PR / MR
+
+`ticket event <id> stage name=mr`
+
+Push: `git push -u origin <branch>`. Then open a draft, depending on `git remote get-url origin`:
+- GitHub: `gh pr create --draft --base <base> --title "<title>" --body-file <file>`
+- GitLab: `glab mr create --draft --target-branch <base> --title "<title>" --description "$(cat <file>)" --yes`
+- Anything else: stop after the push and give the user the branch name.
+
+Title: the ticket title, with the ticket reference (`#12`, `refs #1234`). Body:
+
+```markdown
+Ticket: <url>
+
+## What and why
+<2-4 sentences>
+
+## How it was tested
+- <command>: <result>
+
+## Review by an agent
+| # | Finding | Outcome |
+|---|---|---|
+| F1 | <summary> | fixed in <sha> / rejected: <reason> |
+
+## Open points
+- <anything left for the human reviewer, or "none">
+```
+
+Log `ticket event <id> mr url=<url>`.
+
+## 7. Done
+
+`ticket event <id> stage name=done`
+
+Tell the user, briefly: the PR/MR link, what to look at first in the review, the open points, and the worktree
+path (they can remove it with `git worktree remove <path>` once the PR/MR is merged). Offer to post the link to
+the ticket as a comment (show the text, post only on a yes).
+
+## Events
+
+`ticket event <id> <type> key=value ...` appends one JSON line to the ticket's `events.jsonl`. Values are free text
+(quote them in the shell). Types used above:
+
+| type | keys |
+|---|---|
+| `stage` | `name` = intake, clarify, branch, implement, review, mr, done, blocked; `reason` for blocked |
+| `question`, `answer`, `plan`, `note` | `text` |
+| `branch` | `name`, `base`, `path` |
+| `commit` | `sha`, `message` |
+| `test` | `command`, `result` (pass / fail), `summary` |
+| `review` | `round`, `findings` |
+| `finding` | `fid`, `severity`, `file`, `summary` |
+| `finding_answer` | `fid`, `outcome` (fixed / rejected), `reason` |
+| `mr` | `url` |
