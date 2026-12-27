@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ticket.dash</title>
+<!-- The page of `ticket dash` (dash/server.py). Colors: the zenbones stark theme of nvim and wezterm/appearance.lua.
+     No network: system fonts only, so it also works offline and sends nothing anywhere. -->
+<style>
+:root{--bg:#171210;--bar:#211B18;--line:#403833;--hover:#26201C;--sel:#37393B;--fg:#B7BFC7;--hi:#E3E7EA;--dim:#8E857F;
+--working:#61ABDA;--waiting:#D68C67;--done:#8BAE68;--red:#E8838F;--green:#8BAE68;--blue:#61ABDA;--purple:#CF86C1}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:14px/1.5 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--blue)}a:hover{color:var(--hi)}
+main{flex:1;padding:18px 22px;display:flex;flex-direction:column;gap:22px;max-width:1600px;width:100%;margin:0 auto}
+h1{margin:0;font-size:24px;font-weight:700;color:var(--hi);letter-spacing:.02em}
+header{display:flex;flex-direction:column;gap:6px}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 22px}
+.grow{flex:1 1 auto}
+.dim{color:var(--dim)}.hi{color:var(--hi)}
+.c-working{color:var(--working)}.c-waiting{color:var(--waiting)}.c-done{color:var(--done)}.c-red{color:var(--red)}
+.c-purple{color:var(--purple)}.c-green{color:var(--green)}.c-fg{color:var(--fg)}
+.cur{display:inline-block;width:.6em;height:1.1em;vertical-align:-.2em;background:var(--hi);animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cur{animation:none}}
+.key{all:unset;cursor:pointer;padding:2px 6px}
+.key:hover{color:var(--hi)}
+.key.on{background:var(--sel);color:var(--hi);font-weight:700}
+.pane{position:relative;border:1px solid var(--line);padding:18px 14px 12px;min-width:0}
+.pane>.ttl{position:absolute;top:-.75em;left:10px;margin:0;padding:0 6px;background:var(--bg);color:var(--hi);font-size:14px;font-weight:700;white-space:nowrap}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 14px}
+@media (max-width:900px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.board{grid-template-columns:minmax(0,1fr)}}
+.row{all:unset;box-sizing:border-box;display:block;width:100%;padding:6px 8px;cursor:pointer;white-space:pre-wrap;word-break:break-word}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--sel)}
+.row>span{display:block}.row>span+span{padding-left:2ch}
+:focus-visible{outline:1px dashed var(--hi);outline-offset:1px}
+.detail{display:flex;flex-wrap:wrap;gap:22px 14px;align-items:flex-start}
+.detail>.pane:first-child{flex:999 1 640px;display:flex;flex-direction:column;gap:16px}
+aside{flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:22px}
+.title{font-size:20px;line-height:1.35;color:var(--hi);font-weight:700;margin:4px 0 0}
+.warn{border:1px dashed var(--red);padding:8px 12px}
+.bars{white-space:pre-wrap;word-break:break-all}
+.log{list-style:none;margin:0;padding:0;max-height:520px;overflow:auto}
+.log li{display:flex;gap:12px;padding:3px 0}
+.log li.future{opacity:.3}
+.log .ts{flex:none;color:var(--dim)}.log .ty{flex:none;width:118px}
+.log .tx{min-width:0;white-space:pre-wrap;word-break:break-word}
+input[type=range]{accent-color:var(--hi);width:100%}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th{text-align:left;font-weight:400;color:var(--dim);padding:4px 8px 4px 0;border-bottom:1px dashed var(--line)}
+td{padding:6px 8px 6px 0;border-bottom:1px dashed var(--line);vertical-align:top;word-break:break-word}
+tbody tr:last-child td{border-bottom:none}
+footer{position:sticky;bottom:0;display:flex;flex-wrap:wrap;background:var(--bar)}
+footer>span{padding:3px 12px}
+.mode{background:var(--hi);color:var(--bg);font-weight:700}
+.seg{background:var(--line);color:var(--hi)}
+.empty{color:var(--dim);padding:6px 8px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="top">
+<h1>░▒▓ ticket.dash ▓▒░</h1>
+<span class="dim" id="root"></span>
+<span class="grow"></span>
+<span id="summary"></span>
+</div>
+<div class="dim"><span class="c-green">ticket</span> dash --watch <span class="cur"></span> <span id="conn"></span></div>
+<div id="repos" role="group" aria-label="Repository filter" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+</header>
+<section class="board" id="board" aria-label="Tickets by who has the next move"></section>
+<section class="detail" id="detail" aria-label="Ticket"></section>
+</main>
+<footer>
+<span class="mode" id="mode">NORMAL</span>
+<span class="seg" id="f-repo"></span>
+<span id="f-ticket"></span>
+<span class="grow"></span>
+<span class="dim">j/k move · [ ] replay · r live · o ticket · p pr/mr · f repo · a archived</span>
+<span class="seg" id="clock"></span>
+</footer>
+<script>
+"use strict";
+const COLUMNS = [["you", "needs you", "waiting"], ["building", "building", "working"], ["review", "agent review", "working"], ["yours", "your review", "done"]];
+const STATE_CLASS = { working: "c-working", waiting: "c-waiting", done: "c-done", blocked: "c-red" };
+const ICON = { working: "○", waiting: "●", done: "✓", blocked: "✗", idle: "·" };
+const TYPE_CLASS = { stage: "c-fg", question: "c-waiting", answer: "c-waiting", plan: "c-fg", note: "dim", branch: "c-purple",
+  commit: "c-purple", test: "c-green", overlap: "c-red", review: "c-working", finding: "c-waiting", finding_answer: "c-done",
+  mr: "c-done", start: "c-working", comment: "c-fg" };
+const ui = { data: null, sel: null, repo: "all", archived: false, cursor: null, last: "", rendered: 0 };
+let dragging = false;
+document.addEventListener("pointerdown", (ev) => { dragging = ev.target.id === "replay"; });
+document.addEventListener("pointerup", () => { dragging = false; });
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const safeUrl = (u) => (/^https?:\/\//.test(u || "") ? u : "");
+const time = (ts) => (ts ? new Date(ts * 1000).toTimeString().slice(0, 5) : "--:--");
+const evTime = (e) => (e.ts ? time(Date.parse(e.ts) / 1000) : "--:--");
+function ago(s) {
+  if (s == null) return "";
+  s = Math.max(0, s);
+  if (s < 60) return Math.round(s) + "s";
+  if (s < 3600) return Math.round(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h" + String(Math.round((s % 3600) / 60)).padStart(2, "0");
+  return Math.floor(s / 86400) + "d";
+}
+// The state shown for a ticket: blocked and done from the stage, else what the hooks say about its Claude session
+function state(t) {
+  if (t.stage === "blocked") return "blocked";
+  if (t.stage === "done") return "done";
+  if (t.agent === "waiting" || t.stage === "clarify") return "waiting";
+  return t.agent ? "working" : "idle";
+}
+function eventText(e) {
+  switch (e.type) {
+    case "start": return [e.title, e.url].filter(Boolean).join(" · ");
+    case "stage": return e.name + (e.reason ? " · " + e.reason : "");
+    case "branch": return e.name + (e.base ? " from " + e.base : "");
+    case "commit": return [e.sha, e.message].filter(Boolean).join(" ");
+    case "test": return (e.result || "") + " · " + (e.command || "") + (e.summary ? ": " + e.summary : "");
+    case "review": return "round " + (e.round || "?") + " · " + (e.findings || "0") + " findings";
+    case "finding": return [e.fid, e.severity, e.file, e.summary].filter(Boolean).join(" · ");
+    case "finding_answer": return [e.fid, e.outcome, e.reason].filter(Boolean).join(" · ");
+    case "overlap": return "with #" + e.with + ": " + (e.files || "");
+    case "mr": return e.url || "";
+    case "comment": return "posted to the tracker";
+    default: return e.text || Object.entries(e).filter(([k]) => !["ts", "repo", "ticket", "type", "pane"].includes(k)).map(([k, v]) => k + "=" + v).join(" ");
+  }
+}
+
+function visible() {
+  const ts = (ui.data?.tickets || []).filter((t) => (ui.repo === "all" || t.repo === ui.repo) && (ui.archived || !t.archived));
+  // In board order, so j/k walks down a column and then to the next one
+  return COLUMNS.flatMap(([key]) => ts.filter((t) => (t.archived ? "yours" : t.column) === key));
+}
+function selected() {
+  const vs = visible();
+  return vs.find((t) => t.key === ui.sel) || vs[0] || null;
+}
+
+function render() {
+  const d = ui.data;
+  if (!d) return;
+  const vs = visible();
+  const sel = selected();
+  ui.sel = sel?.key ?? null;
+  document.getElementById("root").textContent = d.root;
+  document.getElementById("clock").textContent = time(d.now);
+
+  const open = d.tickets.filter((t) => !t.archived);
+  const pairs = new Set();
+  open.forEach((t) => t.overlaps.forEach((o) => pairs.add([t.id, o.ticket].sort().join("↔") + "|" + t.repo)));
+  const need = open.filter((t) => ["waiting", "blocked"].includes(state(t))).length;
+  const work = open.filter((t) => state(t) === "working").length;
+  document.getElementById("summary").innerHTML =
+    (need ? `<span class="c-waiting">● ${need} need you</span>  ` : "") +
+    (work ? `<span class="c-working">○ ${work} working</span>  ` : "") +
+    [...pairs].map((p) => `<span class="c-red">⚠ #${esc(p.split("|")[0]).replace("↔", "↔#")}</span>`).join("  ") ||
+    `<span class="dim">nothing open</span>`;
+
+  const repos = ["all", ...new Set(d.tickets.map((t) => t.repo))];
+  document.getElementById("repos").innerHTML = `<span class="dim" style="padding:2px 6px 2px 0">repo:</span>` +
+    repos.map((r) => `<button class="key${r === ui.repo ? " on" : ""}" data-repo="${esc(r)}">${r === ui.repo ? "[" + esc(r) + "]" : " " + esc(r) + " "}</button>`).join("") +
+    `<span class="grow"></span><button class="key${ui.archived ? " on" : ""}" data-archived>${ui.archived ? "[archived]" : " archived "}</button>`;
+
+  document.getElementById("board").innerHTML = COLUMNS.map(([key, title, cls], i) => {
+    const cards = vs.filter((t) => (t.archived ? "yours" : t.column) === key);
+    return `<div class="pane"><h2 class="ttl">[${i + 1}] <span class="${STATE_CLASS[cls]}">${title}</span> <span class="dim" style="font-weight:400">(${cards.length})</span></h2>
+<div style="display:flex;flex-direction:column;gap:4px">${cards.length ? cards.map((t) => card(t, d.now, t.key === ui.sel)).join("") : `<div class="empty">-- empty --</div>`}</div></div>`;
+  }).join("");
+
+  document.getElementById("detail").innerHTML = sel ? detail(sel, d) : `<div class="pane" style="flex:1"><h2 class="ttl">[5] ticket</h2>
+<div class="dim">No tickets yet. In a repository: <span class="hi">/ticket 123</span> in Claude Code.</div></div>`;
+  document.getElementById("f-repo").textContent = sel ? sel.repo : "-";
+  document.getElementById("f-ticket").textContent = sel ? `#${sel.id} ${sel.stage}` : "";
+  document.getElementById("mode").textContent = ui.cursor == null ? "NORMAL" : "REPLAY";
+}
+
+function card(t, now, isSel) {
+  const st = state(t);
+  const meta = [t.stage === "blocked" && t.blocked_reason, t.review_rounds && `round ${t.review_rounds} · ${t.findings.length} findings`,
+    t.mr && "draft " + (t.mr.includes("merge_requests") ? "MR" : "PR"), t.files.length && t.files.length + " files", t.archived && "archived"].filter(Boolean)[0] || t.tracker;
+  return `<button class="row${isSel ? " sel" : ""}" data-key="${esc(t.key)}">` +
+    `<span><span class="hi">${isSel ? "> " : "  "}</span><span class="${STATE_CLASS[st] || "dim"}">${ICON[st]} #${esc(t.id)} ${esc(t.stage)}</span><span class="dim"> · ${ago(now - t.updated)}</span></span>` +
+    `<span class="hi">${esc(t.title || "(no title)")}</span>` +
+    `<span class="dim">${esc(t.repo)} · ${esc(meta)}</span>` +
+    t.overlaps.map((o) => `<span class="c-red">⚠ shares files with #${esc(o.ticket)}</span>`).join("") + `</button>`;
+}
+
+function detail(t, d) {
+  const st = state(t);
+  const events = t.events;
+  const max = events.length - 1;
+  const cursor = ui.cursor == null ? max : Math.min(ui.cursor, max);
+  const total = Object.values(t.durations).reduce((a, b) => a + b, 0);
+  const reached = d.stages.filter((s) => t.durations[s] != null || s === t.stage);
+  const W = 56;
+  const bars = d.stages.map((s) => {
+    const sec = t.durations[s];
+    const on = sec != null || s === t.stage;
+    const n = on ? Math.max(Math.round(((sec || 0) / (total || 1)) * W), 2) : 2;
+    const cls = !on ? "" : s === t.stage && t.stage !== "done" ? STATE_CLASS[st] || "c-fg" : "dim";
+    return `<span class="${cls}" style="${on ? "" : "color:var(--line)"}" title="${esc(s)}${on ? " · " + ago(sec || 0) : " · not reached"}">${(on ? "█" : "░").repeat(n)} </span>`;
+  }).join("");
+  const legend = reached.map((s) => `${s} ${ago(t.durations[s] || 0)}`).join("  →  ");
+  const url = safeUrl(t.url), mr = safeUrl(t.mr);
+  const overlapFiles = new Map(t.overlaps.flatMap((o) => o.files.map((f) => [f, "#" + o.ticket])));
+  return `<div class="pane"><h2 class="ttl">[5] ticket #${esc(t.id)}</h2>
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px">
+<div style="min-width:0"><div class="${STATE_CLASS[st] || "dim"}">${ICON[st]} ${esc(t.stage)} <span class="dim">· ${esc(t.repo)} · ${esc(t.tracker)}${t.agent ? " · claude " + esc(t.agent) : ""}</span></div>
+<div class="title">${esc(t.title || "(no title)")}</div>
+<div class="dim">branch: <span class="c-purple">${esc(t.branch || "(not created yet)")}</span>${t.base ? " ← " + esc(t.base) : ""}</div></div>
+<div style="display:flex;gap:12px;align-items:flex-start">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">[o] ticket</a>` : ""}${mr ? `<a href="${esc(mr)}" target="_blank" rel="noopener noreferrer">[p] draft ${mr.includes("merge_requests") ? "MR" : "PR"}</a>` : ""}</div></div>
+${t.stage === "blocked" ? `<div class="warn"><span class="c-red" style="font-weight:700">!! BLOCKED</span> ${esc(t.blocked_reason || "the agent needs you")}</div>` : ""}
+${t.overlaps.map((o) => `<div class="warn"><span class="c-red" style="font-weight:700">!! WARNING</span> ticket #${esc(o.ticket)} changes the same files: ${esc(o.files.join(", "))}. Whichever merges second needs a rebase.</div>`).join("")}
+<div><div class="dim" style="display:flex;justify-content:space-between"><span>stages</span><span>total ${ago(total)}</span></div>
+<div class="bars">${bars}</div><div class="dim" style="white-space:pre;overflow-x:auto">${esc(legend)}</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;gap:12px"><h3 style="margin:0;font-size:14px" class="hi">── event log</h3><span class="dim">${ui.cursor == null ? "live" : "replay"} ▶ ${cursor + 1}/${events.length}</span></div>
+<label style="display:flex;align-items:center;gap:10px" class="dim"><span style="white-space:nowrap">[ ]</span><input type="range" id="replay" min="0" max="${max}" value="${cursor}" aria-label="Replay the event log"></label>
+<ol class="log">${events.map((e, i) => `<li class="${i > cursor ? "future" : ""}"><span class="ts">${evTime(e)}</span><span class="ty ${TYPE_CLASS[e.type] || "dim"}">${esc(e.type)}</span><span class="tx">${esc(eventText(e))}</span></li>`).join("")}</ol>
+</div></div>
+<aside>
+<div class="pane"><h3 class="ttl">[6] agent review</h3>
+<div class="dim" style="margin-bottom:6px">${t.review_rounds ? `${t.review_rounds} round${t.review_rounds > 1 ? "s" : ""} · ${t.findings.length} findings` : "not reviewed yet"}</div>
+${t.findings.length ? `<table><thead><tr><th scope="col" style="width:12%">id</th><th scope="col" style="width:58%">finding</th><th scope="col" style="width:30%">answer</th></tr></thead><tbody>
+${t.findings.map((f) => `<tr><td class="${f.severity === "high" ? "c-red" : f.severity === "medium" ? "c-waiting" : "dim"}">${esc(f.fid)}</td><td><div class="hi">${esc(f.summary)}</div><div class="dim" style="font-size:12px">${esc(f.severity)} · ${esc(f.file)}</div></td><td class="${f.outcome === "fixed" ? "c-done" : f.outcome ? "c-waiting" : "dim"}">${esc(f.outcome || "open")}${f.reason ? ": " + esc(f.reason) : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+</div>
+<div class="pane"><h3 class="ttl">[7] git diff --stat</h3>
+${t.files.length ? `<table><thead><tr><th scope="col" style="width:60%">file</th><th scope="col" style="width:18%">+/-</th><th scope="col" style="width:22%">also in</th></tr></thead><tbody>
+${t.files.map((f) => `<tr><td class="hi">${esc(f.path)}</td><td><span class="c-green">+${esc(f.add)}</span> <span class="c-red">-${esc(f.del)}</span></td><td class="c-red">${esc(overlapFiles.get(f.path) || "-")}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="dim">${t.branch ? (t.archived ? "worktree removed (merged?)" : "no changes yet") : "no branch yet"}</div>`}
+</div>
+<div class="pane"><h3 class="ttl">[8] tests</h3>
+${t.tests.length ? t.tests.map((x) => `<div style="display:flex;gap:10px;padding:3px 0"><span class="${x.result === "pass" ? "c-done" : "c-red"}" style="flex:none">[${x.result === "pass" ? "ok" : "x"}]</span><span><span class="hi">$ ${esc(x.command)}</span><br><span class="dim">${esc(x.summary)}</span></span></div>`).join("") : `<div class="dim">no test runs logged</div>`}
+</div>
+</aside>`;
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    const text = await res.text();
+    const data = JSON.parse(text);
+    document.getElementById("conn").textContent = "";
+    document.getElementById("clock").textContent = time(data.now);
+    // Re-render only when a ticket changed (or once a minute for the "ago" times), and never mid-drag of the slider
+    const tickets = JSON.stringify(data.tickets);
+    if (dragging || (tickets === ui.last && Date.now() - ui.rendered < 60000)) return;
+    ui.data = data;
+    ui.last = tickets;
+    ui.rendered = Date.now();
+    render();
+  } catch (err) {
+    document.getElementById("conn").innerHTML = `<span class="c-red">· server not responding (ticket dash)</span>`;
+  }
+}
+
+document.addEventListener("click", (ev) => {
+  const row = ev.target.closest("[data-key]");
+  if (row) { ui.sel = row.dataset.key; ui.cursor = null; render(); return; }
+  const repo = ev.target.closest("[data-repo]");
+  if (repo) { ui.repo = repo.dataset.repo; render(); return; }
+  if (ev.target.closest("[data-archived]")) { ui.archived = !ui.archived; render(); }
+});
+document.addEventListener("input", (ev) => {
+  if (ev.target.id !== "replay") return;
+  const t = selected();
+  const v = Number(ev.target.value);
+  ui.cursor = t && v >= t.events.length - 1 ? null : v;
+  render();
+  document.getElementById("replay")?.focus();
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.closest?.("input:not([type=range]),textarea")) return;
+  const vs = visible();
+  const t = selected();
+  const i = vs.findIndex((x) => x.key === t?.key);
+  const go = (k) => { ui.sel = k; ui.cursor = null; render(); document.querySelector(`[data-key="${CSS.escape(k)}"]`)?.scrollIntoView({ block: "nearest" }); };
+  switch (ev.key) {
+    case "j": case "ArrowDown": if (vs.length) go(vs[Math.min(i + 1, vs.length - 1)].key); break;
+    case "k": case "ArrowUp": if (vs.length) go(vs[Math.max(i - 1, 0)].key); break;
+    case "[": if (t) { ui.cursor = Math.max((ui.cursor ?? t.events.length - 1) - 1, 0); render(); } break;
+    case "]": if (t && ui.cursor != null) { ui.cursor = ui.cursor + 1 >= t.events.length - 1 ? null : ui.cursor + 1; render(); } break;
+    case "r": ui.cursor = null; render(); break;
+    case "o": if (safeUrl(t?.url)) window.open(t.url, "_blank", "noopener"); break;
+    case "p": if (safeUrl(t?.mr)) window.open(t.mr, "_blank", "noopener"); break;
+    case "f": { const rs = ["all", ...new Set((ui.data?.tickets || []).map((x) => x.repo))]; ui.repo = rs[(rs.indexOf(ui.repo) + 1) % rs.length]; render(); break; }
+    case "a": ui.archived = !ui.archived; render(); break;
+    default: return;
+  }
+  ev.preventDefault();
+});
+
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>

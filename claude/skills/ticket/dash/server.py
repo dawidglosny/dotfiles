@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""ticket.dash: a local, read-only dashboard of the /ticket event logs (started by `ticket dash`).
+
+Reads ${XDG_STATE_HOME:-~/.local/state}/claude-ticket/<repo>/<id>/ (events.jsonl, stage, ticket.json, overlap), the
+WezTerm pane states in ~/.cache/wezterm-claude/<pane> and `git diff --numstat` of each open ticket's worktree, and
+serves them as JSON to dash/index.html, which polls it every 2 seconds.
+
+Listens on 127.0.0.1 only and answers only requests whose Host is localhost, so other sites cannot read it through
+DNS rebinding. Nothing here changes a ticket, a branch or the tracker. Standard library only.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+STAGES = ["intake", "clarify", "branch", "implement", "review", "mr", "done"]
+PANE_DIR = Path.home() / ".cache" / "wezterm-claude"
+# Who has the next move, by stage: the board's columns
+COLUMN = {"intake": "building", "clarify": "you", "blocked": "you", "branch": "building", "implement": "building",
+          "review": "review", "mr": "review", "done": "yours"}
+
+_diff_cache = {}  # (worktree, HEAD sha, base) -> files
+_diff_lock = threading.Lock()
+
+
+def state_root():
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "claude-ticket"
+
+
+def read_text(path):
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def read_events(path):
+    events = []
+    for line in read_text(path).splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # a line being written right now, or damaged: skip it
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def parse_ts(ts):
+    try:
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def git(*args, cwd):
+    try:
+        out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def changed_files(worktree, base):
+    """`git diff --numstat` of the worktree's branch against its base (origin/<base> when it exists), cached per HEAD."""
+    head = git("rev-parse", "HEAD", cwd=worktree)
+    if head is None:
+        return []
+    key = (worktree, head.strip(), base)
+    with _diff_lock:
+        if key in _diff_cache:
+            return _diff_cache[key]
+    ref = base
+    if git("rev-parse", "-q", "--verify", f"refs/remotes/origin/{base}", cwd=worktree) is not None:
+        ref = f"origin/{base}"
+    out = git("diff", "--numstat", f"{ref}...HEAD", cwd=worktree) or ""
+    files = []
+    for line in out.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) == 3:
+            add, delete, path = parts
+            files.append({"path": path, "add": add, "del": delete})  # "-" for binary files
+    with _diff_lock:
+        _diff_cache[key] = files
+    return files
+
+
+def pane_state(pane):
+    """working / waiting / done from the Claude Code hooks (wezterm/claude-notify.sh), or None without a session."""
+    if not pane or not pane.isdigit():
+        return None
+    words = read_text(PANE_DIR / pane).split()
+    return words[0] if words else None
+
+
+def load_ticket(repo, tdir, now):
+    events = read_events(tdir / "events.jsonl")
+    if not events:
+        return None
+    info = {}
+    try:
+        info = json.loads(read_text(tdir / "ticket.json") or "{}")
+    except ValueError:
+        pass
+    last = {}
+    for event in events:
+        last[event.get("type")] = event
+    start = last.get("start", {})
+    stage = read_text(tdir / "stage").strip() or "intake"
+
+    # Time per stage, from the stage events (the current one runs until now)
+    durations = {}
+    stage_events = [(parse_ts(e.get("ts")), e.get("name")) for e in events if e.get("type") == "stage"]
+    for i, (ts, name) in enumerate(stage_events):
+        if ts is None or not name:
+            continue
+        end = stage_events[i + 1][0] if i + 1 < len(stage_events) else (None if name == "done" else now)
+        if end is None:
+            continue
+        durations[name] = durations.get(name, 0) + max(0, end - ts)
+
+    branch = last.get("branch", {})
+    worktree = branch.get("path") or ""
+    is_open = bool(worktree) and Path(worktree).is_dir()
+    files = changed_files(worktree, branch.get("base") or "main") if is_open else []
+
+    overlaps = []
+    for line in read_text(tdir / "overlap").splitlines():
+        other, _, shared = line.partition("\t")
+        if other:
+            overlaps.append({"ticket": other, "files": [f.strip() for f in shared.split(",") if f.strip()]})
+
+    panes = [e["pane"] for e in events if e.get("pane")]
+    agent = pane_state(panes[-1]) if panes else None
+
+    findings = {}
+    for event in events:
+        fid = event.get("fid")
+        if event.get("type") == "finding" and fid:
+            findings[fid] = {"fid": fid, "severity": event.get("severity", ""), "file": event.get("file", ""),
+                             "summary": event.get("summary", ""), "outcome": "", "reason": ""}
+        elif event.get("type") == "finding_answer" and fid in findings:
+            findings[fid]["outcome"] = event.get("outcome", "")
+            findings[fid]["reason"] = event.get("reason", "")
+    reviews = [e for e in events if e.get("type") == "review"]
+
+    column = COLUMN.get(stage, "building")
+    if agent == "waiting":
+        column = "you"  # the agent asks something or waits for a permission
+    archived = stage == "done" and not is_open  # merged: the worktree was removed
+
+    return {
+        "key": f"{repo}/{tdir.name}",
+        "repo": repo,
+        "id": tdir.name,
+        "title": info.get("title") or start.get("title") or "",
+        "url": info.get("url") or start.get("url") or "",
+        "tracker": start.get("tracker", ""),
+        "stage": stage,
+        "column": column,
+        "archived": archived,
+        "agent": agent,
+        "started": parse_ts(start.get("ts")) or parse_ts(events[0].get("ts")),
+        "updated": parse_ts(events[-1].get("ts")),
+        "durations": durations,
+        "branch": branch.get("name", ""),
+        "base": branch.get("base", ""),
+        "mr": last.get("mr", {}).get("url", ""),
+        "blocked_reason": last.get("stage", {}).get("reason", "") if stage == "blocked" else "",
+        "overlaps": overlaps,
+        "files": files,
+        "tests": [e for e in events if e.get("type") == "test"][-6:],
+        "review_rounds": len(reviews),
+        "findings": list(findings.values()),
+        "events": events,
+    }
+
+
+def snapshot():
+    now = time.time()
+    tickets = []
+    root = state_root()
+    if root.is_dir():
+        for repo_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+            for tdir in sorted(p for p in repo_dir.iterdir() if p.is_dir()):
+                try:
+                    ticket = load_ticket(repo_dir.name, tdir, now)
+                except Exception as error:  # one broken ticket must not take the board down
+                    print(f"ticket.dash: skipping {tdir}: {error}", file=sys.stderr)
+                    continue
+                if ticket:
+                    tickets.append(ticket)
+    tickets.sort(key=lambda t: t["updated"] or 0, reverse=True)
+    return {"now": now, "root": str(root), "stages": STAGES, "tickets": tickets}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ticket.dash"
+
+    def do_GET(self):
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        if host not in ("127.0.0.1", "localhost", "[::1]"):
+            self.send_error(403, "localhost only")
+            return
+        path = self.path.split("?", 1)[0]
+        if path == "/api/state":
+            body = json.dumps(snapshot()).encode()
+            kind = "application/json"
+        elif path in ("/", "/index.html"):
+            body = (HERE / "index.html").read_bytes()
+            kind = "text/html; charset=utf-8"
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass  # quiet: it polls every 2 seconds
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Local dashboard of the /ticket event logs")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("TICKET_DASH_PORT", "7341")))
+    parser.add_argument("--no-open", action="store_true", help="do not open the browser")
+    parser.add_argument("--dump", action="store_true", help="print the state JSON and exit")
+    args = parser.parse_args()
+    if args.dump:
+        json.dump(snapshot(), sys.stdout, indent=1)
+        print()
+        return
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError:
+        print(f"ticket.dash: port {args.port} is taken: is the dashboard already running? "
+              f"(another port: ticket dash --port N)", file=sys.stderr)
+        sys.exit(1)
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"ticket.dash on {url} (Ctrl+C to stop)", flush=True)
+    if not args.no_open:
+        threading.Timer(0.3, webbrowser.open, (url,)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

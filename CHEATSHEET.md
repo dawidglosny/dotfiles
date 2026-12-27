@@ -48,6 +48,7 @@ Two leaders:
 | `!command` | runs a command in the shell |
 | `/ide`, `/clear`, `/help` | connects to Neovim, clears the conversation, shows help |
 | `/ticket 123` | takes ticket 123 to a draft PR/MR: plan and questions, worktree, code and tests, review by a second agent; its tab shows `#123 review`, `⚠` = another ticket changes the same files ([claude/README.md](claude/README.md)) |
+| `~/.claude/skills/ticket/bin/ticket dash` | all tickets in the browser: board, stage times, event log with replay, findings, diff; `j`/`k`, `[` `]`, `o`, `p` |
 
 ---
 

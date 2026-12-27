@@ -9,6 +9,7 @@
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
 #   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets
+#   ticket dash [--port N] [--no-open]     the dashboard of all tickets in the browser (dash/server.py, Python 3)
 #
 # State: ${XDG_STATE_HOME:-~/.local/state}/claude-ticket/<repo>/<id>/
 #   ticket.json   the ticket as the adapter returned it
@@ -248,8 +249,17 @@ case "$cmd" in
       printf '%-10s %-10s %s\n' "$id" "$(cat "$d/stage")" "$title"
     done
     ;;
+  dash)
+    # Python 3 under any of its names (python3 on macOS/Linux, py or python in Git Bash on Windows)
+    for py in python3 python py; do
+      command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null && break
+      py=""
+    done
+    [ -n "$py" ] || die "the dashboard needs Python 3.8 or later"
+    exec "$py" "$here/dash/server.py" "$@"
+    ;;
   '' | -h | --help | help)
-    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac
