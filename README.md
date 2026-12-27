@@ -6,6 +6,7 @@
 | [`wezterm/`](wezterm/README.md) | WezTerm: `Ctrl+a` leader, project list, layouts, navigation with Neovim |
 | [`nvim/`](nvim/README.md) | Neovim: LSP, Harpoon, Claude Code, Rust and Tauri, `:Doctor` |
 | `btop/` | a theme for the btop resource monitor in the WezTerm colors |
+| `claude/` | Claude Code status line: model, context, 5-hour and weekly limits (`statusline.sh`, `statusline.ps1`) |
 | `install.sh`, `Brewfile` | setup on macOS |
 | `install.ps1` | setup on Windows |
 | `.github/workflows/` | CI: setup on a clean macOS and Windows on every push |
@@ -39,14 +40,14 @@ on Windows) only creates the config links, without installing tools.
 | Terminal and editor | WezTerm nightly, Neovim | the same + PowerShell 7 |
 | Neovim tools | git, ripgrep, fd, tree-sitter-cli, stylua, prettierd | the same + Node LTS and zig (C compiler for treesitter) |
 | Rust | rustup (official script) | rustup + Visual Studio Build Tools (C++ linker) + WebView2 (Tauri) |
-| Claude Code | official installer, ccusage (`npm install -g`, status line) | the same |
+| Claude Code | official installer; jq for its settings and the status line | official installer |
 | Monitors | btop (`Ctrl+a M`); devtop (`Ctrl+a m`) is a script in the repo running on the system Python | Python 3.12 and windows-curses for devtop; `Ctrl+a M` opens the Task Manager |
 | Neovim plugins | pinned by `nvim/lazy-lock.json` | pinned by `nvim/lazy-lock.json` |
 
 Node is not installed on macOS, nvm is assumed. The Tauri CLI is not installed globally,
 because projects have it in `devDependencies` (`npm run tauri dev`).
 
-prettierd, ccusage (macOS) and tree-sitter-cli (Windows) are installed with `npm install -g`. If the global npm directory
+prettierd and tree-sitter-cli (Windows) are installed with `npm install -g`. If the global npm directory
 belongs to root or an administrator (e.g. Node from the `.pkg` installer has the `/usr/local` prefix), the script
 does not use `sudo` but installs into the user directory instead: `~/.local` on macOS (binary in
 `~/.local/bin`) or `%USERPROFILE%\.local\bin` on Windows. The scripts add both directories to PATH.
@@ -58,7 +59,7 @@ does not use `sudo` but installs into the user directory instead: `~/.local` on 
 | `nvim/` | `~/.config/nvim` (symlink) | `%LOCALAPPDATA%\nvim` (junction) |
 | `wezterm/` | `~/.config/wezterm` (symlink) | `%USERPROFILE%\.config\wezterm` (junction) |
 | `btop/themes/` | `~/.config/btop/themes` (symlink); `btop.conf` only gets `color_theme = "custom"` | (not linked) |
-| Claude Code settings | added to `~/.claude/settings.json`: hooks (Stop, Notification → `wezterm/claude-notify.sh`) and the `ccusage statusline` status line (unless you have your own); the other settings stay, with a `.bak-<date>` copy | the same, hooks → `wezterm\claude-notify.ps1` |
+| Claude Code settings | added to `~/.claude/settings.json`: hooks reporting Claude's state to WezTerm (→ `wezterm/claude-notify.sh`) and the status line `claude/statusline.sh` (replaces an old `ccusage statusline`, keeps any other of your own); the other settings stay, with a `.bak-<date>` copy | the same, with `wezterm\claude-notify.ps1` and `claude\statusline.ps1` |
 
 They are links, so changes in the repo apply right away, without reinstalling. Existing configs are
 moved to a `*.bak-<date>` backup.

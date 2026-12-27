@@ -72,7 +72,7 @@ Two leaders:
 | `r`, then `h j k l`, finally `Esc` | resize |
 | `{` / `}` | rotate panes |
 | `x` | close the pane |
-| `a` | Claude Code in a pane on the right: opens it, moves to it, and hides it when you are in it (it keeps running). When it finishes or waits while you are elsewhere: a macOS notification and `● Claude …` in the tab bar. At the bottom of Claude: model, cost of the session / day / 5-hour limit window, time until that window ends, context usage (ccusage) |
+| `a` | Claude Code in a pane on the right: opens it, moves to it, and hides it when you are in it (it keeps running). Its tab shows what it does: blue `○` working, orange `●` waiting for you, green `✓` finished (until you look); the counts for all Claudes are on the right of the bar, and a notification comes when it finishes or waits while you are elsewhere. At the bottom of Claude: model (effort), context `ctx`, 5-hour limit with the time to reset (`⇡` = using it faster than time passes), weekly limit from 50% |
 
 ### Tabs
 

@@ -99,8 +99,7 @@ function Install-Tools {
     if (-not (Test-Writable (npm config get prefix))) {
         $npmArgs += @('--prefix', $localBin)
     }
-    # ccusage: Claude Code usage on Claude's status line (Setup-Claude); installed globally, because the line refreshes often
-    foreach ($pkg in @('tree-sitter-cli', '@fsouza/prettierd', 'ccusage')) {
+    foreach ($pkg in @('tree-sitter-cli', '@fsouza/prettierd')) {
         $bin = ($pkg -split '/')[-1] -replace '-cli$', ''
         if (-not (Get-Command $bin -ErrorAction SilentlyContinue) -and
             -not (Test-Path (Join-Path $localBin "$bin.cmd"))) {
@@ -124,11 +123,12 @@ function Install-Tools {
     Refresh-Path
 }
 
-# Claude Code, added to ~/.claude/settings.json without touching the other settings (a second run duplicates nothing):
-# - hooks: when Claude finishes or waits while you are elsewhere, WezTerm shows a notification
-#   and a marker in the bar (wezterm/claude-notify.ps1, wezterm/attention.lua);
-# - a ccusage status line: model, cost of the session / day / 5-hour window, time until it ends, context.
-#   An existing statusLine of your own is not overwritten.
+# Claude Code, added to ~/.claude/settings.json without touching the other settings (a second run changes nothing):
+# - hooks: Claude's state per WezTerm pane (working / waiting / done) for the tab colors, the counts in the bar and
+#   notifications (wezterm/claude-notify.ps1, wezterm/attention.lua). Hooks from older versions of this script
+#   are replaced;
+# - status line: model, context, 5-hour and weekly limits (claude/statusline.ps1). It replaces the old
+#   "ccusage statusline"; any other statusLine of your own is not overwritten.
 function Setup-Claude {
     $dir = Join-Path $HOME '.claude'
     $file = Join-Path $dir 'settings.json'
@@ -140,30 +140,43 @@ function Setup-Claude {
         Warn "$file is not valid JSON: Claude Code settings skipped"
         return
     }
+    $before = $settings | ConvertTo-Json -Depth 20 -Compress
     # powershell (5.1) ships with every Windows; -File with Bypass, because the default policy blocks scripts
     $script = Join-Path $HOME '.config\wezterm\claude-notify.ps1'
-    $changed = $false
-    if (-not $settings.PSObject.Properties['hooks']) {
-        $settings | Add-Member -NotePropertyName hooks -NotePropertyValue ([pscustomobject]@{})
-    }
-    foreach ($event in @(@('Stop', 'done'), @('Notification', 'waiting'))) {
-        $name, $status = $event
-        $command = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$script`" $status"
-        $list = @()
-        if ($settings.hooks.PSObject.Properties[$name]) { $list = @($settings.hooks.$name) }
-        $exists = $list | Where-Object { $_.hooks | Where-Object { $_.command -eq $command } }
-        if (-not $exists) {
-            $list += [pscustomobject]@{ hooks = @([pscustomobject]@{ type = 'command'; command = $command; async = $true }) }
-            $settings.hooks | Add-Member -Force -NotePropertyName $name -NotePropertyValue $list
-            $changed = $true
+    $run = "powershell -NoProfile -ExecutionPolicy Bypass -File"
+    # event, matcher ('' = none), state for claude-notify.ps1; same list as in install.sh
+    $spec = @(
+        @('SessionStart', '', 'end'), @('SessionEnd', '', 'end'),
+        @('UserPromptSubmit', '', 'working'), @('PostToolUse', '', 'working'),
+        @('PermissionRequest', '', 'waiting'), @('PreToolUse', 'AskUserQuestion', 'waiting'),
+        @('Notification', 'permission_prompt|elicitation_dialog', 'waiting'),
+        @('Stop', '', 'done'), @('StopFailure', '', 'done')
+    )
+    # Drop the hooks of this script (also older versions), keep everything else
+    $hooks = [pscustomobject]@{}
+    if ($settings.PSObject.Properties['hooks']) {
+        foreach ($prop in $settings.hooks.PSObject.Properties) {
+            $kept = @($prop.Value | Where-Object { -not ($_.hooks | Where-Object { "$($_.command)" -like '*claude-notify*' }) })
+            if ($kept.Count) { $hooks | Add-Member -NotePropertyName $prop.Name -NotePropertyValue $kept }
         }
     }
-    if (-not $settings.PSObject.Properties['statusLine']) {
-        $settings | Add-Member -NotePropertyName statusLine -NotePropertyValue `
-            ([pscustomobject]@{ type = 'command'; command = 'ccusage statusline'; padding = 0 })
-        $changed = $true
+    foreach ($entry in $spec) {
+        $hookEvent, $matcher, $state = $entry
+        $item = [ordered]@{}
+        if ($matcher) { $item.matcher = $matcher }
+        $item.hooks = @([pscustomobject]@{ type = 'command'; command = "$run `"$script`" $state"; async = $true })
+        $list = @()
+        if ($hooks.PSObject.Properties[$hookEvent]) { $list = @($hooks.$hookEvent) }
+        $hooks | Add-Member -Force -NotePropertyName $hookEvent -NotePropertyValue ($list + [pscustomobject]$item)
     }
-    if ($changed) {
+    $settings | Add-Member -Force -NotePropertyName hooks -NotePropertyValue $hooks
+    $current = if ($settings.PSObject.Properties['statusLine']) { "$($settings.statusLine.command)" } else { '' }
+    if (-not $current -or $current -like 'ccusage statusline*') {
+        $statusline = Join-Path $Dotfiles 'claude\statusline.ps1'
+        $settings | Add-Member -Force -NotePropertyName statusLine -NotePropertyValue `
+            ([pscustomobject]@{ type = 'command'; command = "$run `"$statusline`""; padding = 0 })
+    }
+    if (($settings | ConvertTo-Json -Depth 20 -Compress) -ne $before) {
         if (Test-Path $file) { Copy-Item $file "$file.bak-$Stamp" }
         # No BOM: Windows PowerShell 5.1 would add one with -Encoding UTF8
         [IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 20))

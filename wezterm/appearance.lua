@@ -225,7 +225,8 @@ function M.apply(config)
   config.tab_max_width = 32
 end
 
--- Tab title as "1:name", like in tmux
+-- Tab title as "1:name", like in tmux. A tab with Claude gets its state color and icon (attention.lua):
+-- ○ working, ● waiting for you, ✓ finished (until you look at it).
 wezterm.on('format-tab-title', function(tab)
   local title = tab.tab_title
   if not title or title == '' then
@@ -234,12 +235,16 @@ wezterm.on('format-tab-title', function(tab)
   if #title > 20 then
     title = wezterm.truncate_right(title, 19) .. '…'
   end
-  -- ● next to the tab where Claude finished or is waiting (attention.lua)
-  local mark = attention.tab_has_attention(tab) and '●' or ''
-  return ' ' .. mark .. (tab.tab_index + 1) .. ':' .. title .. ' '
+  local text = ' ' .. (tab.tab_index + 1) .. ':' .. title .. ' '
+  local state = attention.tab_state(tab)
+  if not state then return text end
+  return {
+    { Foreground = { Color = state.color } },
+    { Text = ' ' .. state.icon .. text:sub(2) },
+  }
 end)
 
--- Left side: workspace. Right side: Claude waiting / done, leader / mode + time.
+-- Left side: workspace. Right side: Claude states, leader / mode + time.
 wezterm.on('update-status', function(window)
   apply_window_sticker(window) -- a new window gets its sticker on the first status update
   window:set_left_status(wezterm.format {
@@ -254,12 +259,16 @@ wezterm.on('update-status', function(window)
     indicator = ' ' .. window:active_key_table() .. ' '
   end
 
-  window:set_right_status(wezterm.format {
+  local right = attention.summary(window) -- Claude states, e.g. "● 1  ○ 2"
+  for _, item in ipairs({
     { Foreground = { Color = colors.leader } },
-    { Text = attention.indicator(window) .. indicator },
+    { Text = indicator },
     { Foreground = { Color = colors.muted } },
     { Text = '  ' .. wezterm.strftime('%H:%M') .. '  ' },
-  })
+  }) do
+    table.insert(right, item)
+  end
+  window:set_right_status(wezterm.format(right))
 end)
 
 return M

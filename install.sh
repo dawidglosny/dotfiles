@@ -52,13 +52,10 @@ install_tools() {
   # Node can come from nvm or brew; prettierd has to be reinstalled after every Node version change.
   # Node from the .pkg installer has a global prefix /usr/local owned by root: then instead of sudo
   # we install into ~/.local (the binary lands in ~/.local/bin, which ensure_path adds to PATH).
-  # ccusage: Claude Code usage on Claude's status line (statusLine in setup_claude); installed globally, because the
-  # line refreshes often and npx would slow it down every time.
   if command -v npm >/dev/null; then
     npm_global @fsouza/prettierd prettierd
-    npm_global ccusage ccusage
   else
-    warn "npm is missing: install Node (nvm or 'brew install node'), then 'npm install -g @fsouza/prettierd ccusage'"
+    warn "npm is missing: install Node (nvm or 'brew install node'), then 'npm install -g @fsouza/prettierd'"
   fi
 
   # Rust via rustup; the installer appends ~/.cargo/env to ~/.zshenv, so every zsh sees cargo
@@ -103,13 +100,15 @@ setup_btop() {
   fi
 }
 
-# Claude Code, added to ~/.claude/settings.json without touching the other settings (a second run duplicates nothing):
-# - hooks: when Claude finishes or waits while you are elsewhere, WezTerm shows a notification
-#   and a marker in the bar (wezterm/claude-notify.sh, wezterm/attention.lua);
-# - a ccusage status line: model, cost of the session / day / 5-hour window, time until it ends, context.
-#   An existing statusLine of your own is not overwritten.
+# Claude Code, added to ~/.claude/settings.json without touching the other settings (a second run changes nothing):
+# - hooks: Claude's state per WezTerm pane (working / waiting / done) for the tab colors, the counts in the bar and
+#   notifications (wezterm/claude-notify.sh, wezterm/attention.lua). Hooks from older versions of this script
+#   are replaced;
+# - status line: model, context, 5-hour and weekly limits (claude/statusline.sh). It replaces the old
+#   "ccusage statusline"; any other statusLine of your own is not overwritten.
 setup_claude() {
   local settings="$HOME/.claude/settings.json" script="$HOME/.config/wezterm/claude-notify.sh"
+  local statusline="$DOTFILES/claude/statusline.sh"
   if ! command -v jq >/dev/null; then
     warn "jq is missing: Claude Code settings skipped (brew install jq)"
     return
@@ -117,13 +116,21 @@ setup_claude() {
   mkdir -p "$HOME/.claude"
   [ -s "$settings" ] || echo '{}' > "$settings"
   local merged
-  merged="$(jq --arg done "\"$script\" done" --arg wait "\"$script\" waiting" '
-    def add(event; cmd):
-      .hooks[event] = ((.hooks[event] // []) as $list
-        | if any($list[]?.hooks[]?; .command == cmd) then $list
-          else $list + [{ hooks: [{ type: "command", command: cmd, async: true }] }] end);
-    add("Stop"; $done) | add("Notification"; $wait)
-    | .statusLine //= { type: "command", command: "ccusage statusline", padding: 0 }' "$settings")" || {
+  merged="$(jq --arg script "$script" --arg statusline "$statusline" '
+    # event, matcher (or null), state for claude-notify.sh
+    [ ["SessionStart", null, "end"], ["SessionEnd", null, "end"],
+      ["UserPromptSubmit", null, "working"], ["PostToolUse", null, "working"],
+      ["PermissionRequest", null, "waiting"], ["PreToolUse", "AskUserQuestion", "waiting"],
+      ["Notification", "permission_prompt|elicitation_dialog", "waiting"],
+      ["Stop", null, "done"], ["StopFailure", null, "done"] ] as $spec
+    | def ours: any(.hooks[]?; (.command // "") | contains("claude-notify"));
+    .hooks = ((.hooks // {}) | map_values(map(select(ours | not))) | with_entries(select(.value | length > 0)))
+    | reduce $spec[] as [$event, $matcher, $state] (.;
+        .hooks[$event] += [(if $matcher then { matcher: $matcher } else {} end)
+          + { hooks: [{ type: "command", command: "\"\($script)\" \($state)", async: true }] }])
+    | if (.statusLine.command // "ccusage statusline") | test("^ccusage statusline")
+      then .statusLine = { type: "command", command: "\"\($statusline)\"", padding: 0 } else . end
+  ' "$settings")" || {
     warn "$settings is not valid JSON: Claude Code settings skipped"
     return
   }

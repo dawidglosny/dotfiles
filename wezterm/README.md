@@ -15,8 +15,8 @@ Setup is in the [main README](../README.md), keymaps are in the [cheat sheet](..
 | `stickers/` | sticker images (local only, not in the repo) and `cut.py`, which turns artwork on a solid background into a sticker, see [Sticker](#sticker) |
 | `keys.lua` | `Ctrl+a` leader, keymaps, navigation with Neovim, devtop on `Ctrl+a m`, btop on `Ctrl+a M` |
 | `devtop.py` | a monitor for developer things only, grouped: project processes (by the `PROJECT_ROOTS` directories) with ports, editors, browsers, Docker, other ports. macOS and Windows, plain Python (on Windows plus windows-curses) |
-| `attention.lua` | a notification and a `●` marker in the tab bar when Claude finished or is waiting while you look elsewhere |
-| `claude-notify.sh`, `claude-notify.ps1` | Claude Code hook (Stop / Notification) that reports it with a file in `~/.cache/wezterm-claude/`; `install.sh` / `install.ps1` add it to `~/.claude/settings.json` |
+| `attention.lua` | Claude's state in the tab bar: the tab turns blue `○` while Claude works, orange `●` when it waits for you, green `✓` when it finished and you have not looked yet; counts on the right side of the bar; a notification when it finishes or waits while you look elsewhere |
+| `claude-notify.sh`, `claude-notify.ps1` | Claude Code hook that writes the state (working / waiting / done) to `~/.cache/wezterm-claude/<pane id>`; `install.sh` / `install.ps1` add it to `~/.claude/settings.json` for SessionStart/End, UserPromptSubmit, PostToolUse, PermissionRequest, AskUserQuestion, Notification and Stop |
 | `projects.lua` | project list (`Ctrl+a f`), picking and building layouts |
 | `layouts.lua` | layout templates: `tauri`, `rust`, `node`, `default` |
 | `projects/*.lua` | optional overrides for single projects (the directory does not exist by default) |
