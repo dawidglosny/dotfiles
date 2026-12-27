@@ -20,7 +20,7 @@ Claude takes the ticket through seven stages and logs each step:
 | branch | its own worktree in `.claude/worktrees/ticket-<id>` and a branch | |
 | implement | code, small commits with the ticket reference, tests and lint until green | |
 | review | a separate agent with a fresh context reviews the diff against the ticket; every finding is fixed or rejected with a reason, at most two rounds | |
-| mr | push and a **draft** PR (GitHub) / MR (GitLab) with the tests and the review table | |
+| mr | push and a **draft** PR (`gh`, GitHub) / MR (`glab`, GitLab) with the tests and the review table | |
 | done | the link, what to look at first, open points | review and merge |
 
 It never merges, never pushes to the base branch, and posts nothing to the tracker without your yes.
@@ -52,6 +52,28 @@ is one new file.
 | Adapter | Needs |
 |---|---|
 | `github` | `gh auth login` |
+| `redmine` | Redmine or Easy Redmine with the REST API on (an admin enables it), `REDMINE_URL` and your API key; curl, jq |
+
+`tests/redmine.sh` checks the Redmine adapter against a fake API (CI runs it).
+
+### At work: Easy Redmine + GitLab
+
+1. The API key: in Easy Redmine, *My account* → API access key. Keep it in the Keychain, not in a file:
+   ```bash
+   security add-generic-password -a "$USER" -s claude-ticket-redmine -w
+   ```
+   (it asks for the key). On Windows: the `REDMINE_API_KEY` user environment variable.
+2. The address, in `~/.zprofile` (or `"redmine_url"` in the project's `.claude/ticket.json`):
+   ```bash
+   export REDMINE_URL=https://redmine.your-company.com
+   ```
+3. GitLab, once: `glab auth login --hostname gitlab.your-company.com`
+4. In the project, `.claude/ticket.json` with at least `{"tracker": "redmine"}`, plus the branch naming and
+   test commands your team uses.
+5. A check before the first ticket: `~/.claude/skills/ticket/trackers/redmine.sh get <a ticket number>` prints it
+   as JSON. A company certificate the system does not know: `export REDMINE_CURL_OPTS="--cacert /path/ca.pem"`.
+
+Ask first whether your company allows sending its code and tickets to Claude.
 
 ### The event log
 

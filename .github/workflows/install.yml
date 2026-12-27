@@ -22,6 +22,8 @@ jobs:
         run: jq -e '.hooks.Stop and .hooks.PostToolUse and .hooks.PermissionRequest and (.statusLine.command | contains("statusline.sh"))' ~/.claude/settings.json
       - name: The /ticket skill is linked and its helper runs
         run: test -f ~/.claude/skills/ticket/SKILL.md && ~/.claude/skills/ticket/bin/ticket list
+      - name: The /ticket Redmine adapter works against a fake API
+        run: claude/skills/ticket/tests/redmine.sh
       - name: Claude status line prints the limits
         run: echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":42},"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":4102444800}}}' | claude/statusline.sh | grep -q '5h 10%'
 

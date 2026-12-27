@@ -40,7 +40,7 @@ on Windows) only creates the config links, without installing tools.
 | Terminal and editor | WezTerm nightly, Neovim | the same + PowerShell 7 |
 | Neovim tools | git, ripgrep, fd, tree-sitter-cli, stylua, prettierd | the same + Node LTS and zig (C compiler for treesitter) |
 | Rust | rustup (official script) | rustup + Visual Studio Build Tools (C++ linker) + WebView2 (Tauri) |
-| Claude Code | official installer; jq for its settings and the status line | official installer |
+| Claude Code | official installer; jq (settings, status line, Redmine adapter), glab (GitLab merge requests from `/ticket`) | official installer, jq, glab |
 | Monitors | btop (`Ctrl+a M`); devtop (`Ctrl+a m`) is a script in the repo running on the system Python | Python 3.12 and windows-curses for devtop; `Ctrl+a M` opens the Task Manager |
 | Neovim plugins | pinned by `nvim/lazy-lock.json` | pinned by `nvim/lazy-lock.json` |
 

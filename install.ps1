@@ -63,6 +63,8 @@ function Install-Tools {
         'Rustlang.Rustup'
         'Microsoft.EdgeWebView2Runtime'   # Tauri; usually already present on Windows 11
         'Python.Python.3.12'      # devtop (Ctrl+a m) and stickers/cut.py
+        'jqlang.jq'               # /ticket skill: the Redmine adapter
+        'GLab.GLab'               # GitLab CLI: merge requests from the /ticket skill
     )
     foreach ($id in $packages) {
         winget list --id $id --exact --accept-source-agreements *> $null

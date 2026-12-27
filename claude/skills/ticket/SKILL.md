@@ -47,7 +47,11 @@ Defaults when a field is missing:
   ask the user in the clarify stage.
 - `commit_ref`: `#{id}` for GitHub, `refs #{id}` for Redmine.
 
-A ticket URL: take the id from it, and the tracker from its host.
+A ticket URL: take the id from it, and the tracker from its form: `github.com/<owner>/<repo>/issues/<n>` is
+`github`, `<host>/issues/<n>` on any other host is `redmine` (with `REDMINE_URL` = `https://<host>` unless it is set).
+
+For `redmine` the adapter needs `REDMINE_URL` and an API key (`REDMINE_API_KEY`, or the macOS Keychain); its
+header comment says how. If they are missing it says so: pass that on to the user, never ask for the key in chat.
 
 ## 1. Intake
 
@@ -55,7 +59,8 @@ A ticket URL: take the id from it, and the tracker from its host.
 ticket start <tracker> <id>        # prints the ticket JSON and logs stage intake
 ```
 
-Read the ticket: title, description, comments, labels. Then read CLAUDE.md and the code the ticket is about
+Read the ticket: title, description, comments, labels. Attachments are listed by name and URL; if one matters
+(a screenshot, a spec), tell the user, since downloading it needs the tracker's credentials. Then read CLAUDE.md and the code the ticket is about
 until you know where the change goes and how the area is tested.
 
 ## 2. Clarify
@@ -131,7 +136,9 @@ Log rounds as `ticket event <id> review round=1 findings=<n>`.
 
 Push: `git push -u origin <branch>`. Then open a draft, depending on `git remote get-url origin`:
 - GitHub: `gh pr create --draft --base <base> --title "<title>" --body-file <file>`
-- GitLab: `glab mr create --draft --target-branch <base> --title "<title>" --description "$(cat <file>)" --yes`
+- GitLab: `glab mr create --draft -s <branch> -b <base> -t "<title>" --description-file <file> --yes`
+  (glab older than 1.115 has no `--description-file`: use `-d "$(cat <file>)"`). Never `--fill`, it pushes by itself.
+  A self-hosted GitLab needs `glab auth login --hostname <host>` once; if glab is not logged in, tell the user.
 - Anything else: stop after the push and give the user the branch name.
 
 Title: the ticket title, with the ticket reference (`#12`, `refs #1234`). Body:
