@@ -85,7 +85,9 @@ function Install-Tools {
     Refresh-Path
 
     # devtop draws its UI with curses, which Python on Windows does not ship with
-    py -3 -c 'import curses' *> $null
+    # With 'Stop', Windows PowerShell 5.1 turns the ImportError py writes to stderr into a terminating error,
+    # even when redirected, so the check runs with 'Continue' in its own scope
+    & { $ErrorActionPreference = 'Continue'; py -3 -c 'import curses' *> $null }
     if ($LASTEXITCODE -ne 0) {
         Info 'pip install windows-curses (devtop)'
         py -3 -m pip install --user --quiet windows-curses
