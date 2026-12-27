@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks `ticket dash` on made-up state: tickets in the right columns, stage times, findings, the diff of a worktree,
+# Checks `ticket dash` (the terminal version and --web) on made-up state: tickets in the right columns, stage times, findings, the diff of a worktree,
 # overlaps, a damaged log line, and that only localhost may ask. KEEP=1 leaves the server running for a look
 # (prints its URL and state directory).
 set -eu
@@ -60,7 +60,7 @@ ev 1 '"type":"branch","name":"ticket/1-old","base":"main","path":"/nonexistent/w
 ev 1 '"type":"stage","name":"done"'
 echo done > "$root/1/stage"
 
-"$here/bin/ticket" dash --dump > "$tmp/state.json"
+"$here/bin/ticket" dash --web --dump > "$tmp/state.json"
 python3 - "$tmp/state.json" <<'EOF' || fail "state JSON (see above)"
 import json, sys
 d = json.load(open(sys.argv[1]))
@@ -77,7 +77,44 @@ assert t["1251"]["column"] == "you"
 assert t["1"]["archived"] and t["1"]["column"] == "yours"
 EOF
 
-"$here/bin/ticket" dash --port "$port" --no-open > "$tmp/server.log" 2>&1 &
+# The terminal version: one frame as text, then the keys in a pseudo-terminal
+frame="$(python3 "$here/dash/tui.py" --once 150x40 --select shop/1234)"
+for want in 'ticket.dash' '[3] agent review (1)' '> ○ #1234 review' '!! WARNING #1240 changes the same files: orders.rb' \
+  '+2   -0   orders.rb  #1240' '→ fixed: 9c1d7aa' 'live ▶ 10/10' ' NORMAL '; do
+  printf '%s\n' "$frame" | grep -qF -- "$want" || fail "terminal frame has no '$want':
+$frame"
+done
+[ "$(printf '%s\n' "$frame" | wc -l | tr -d ' ')" = 40 ] || fail "terminal frame is not 40 rows"
+python3 "$here/dash/tui.py" --once 70x14 > /dev/null || fail "terminal frame on a small terminal"
+TERM=xterm-256color python3 - "$here/dash/tui.py" <<'PY' || fail "terminal keys (see above)"
+import fcntl, os, pty, re, select, struct, sys, termios, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.executable, [sys.executable, sys.argv[1]])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 150, 0, 0))
+out = b""
+def read(seconds):
+    global out
+    end = time.time() + seconds
+    while time.time() < end:
+        if select.select([fd], [], [], 0.1)[0]:
+            try:
+                out += os.read(fd, 65536)
+            except OSError:
+                return
+read(2)
+for key in b"j[[fa":
+    os.write(fd, bytes([key]))
+    read(0.4)
+os.write(fd, b"q")
+read(1)
+_, status = os.waitpid(pid, 0)
+text = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][0-9A-Za-z]|\x1b[=>]", b"", out).decode("utf-8", "replace")
+missing = [w for w in ("REPLAY", "repo: shop", "+archived", "Old one") if w not in text]
+assert not missing and status == 0, (missing, status)
+PY
+
+"$here/bin/ticket" dash --web --port "$port" --no-open > "$tmp/server.log" 2>&1 &
 pid=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   curl -fs "http://127.0.0.1:$port/" -o /dev/null && break

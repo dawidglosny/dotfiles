@@ -178,6 +178,7 @@ def load_ticket(repo, tdir, now):
         "updated": parse_ts(events[-1].get("ts")),
         "durations": durations,
         "branch": branch.get("name", ""),
+        "worktree": worktree if is_open else "",
         "base": branch.get("base", ""),
         "mr": last.get("mr", {}).get("url", ""),
         "blocked_reason": last.get("stage", {}).get("reason", "") if stage == "blocked" else "",

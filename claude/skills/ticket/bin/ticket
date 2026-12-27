@@ -9,7 +9,7 @@
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
 #   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets
-#   ticket dash [--port N] [--no-open]     the dashboard of all tickets in the browser (dash/server.py, Python 3)
+#   ticket dash [--web [--port N]]         the dashboard of all tickets, in the terminal (dash/tui.py) or the browser
 #
 # State: ${XDG_STATE_HOME:-~/.local/state}/claude-ticket/<repo>/<id>/
 #   ticket.json   the ticket as the adapter returned it
@@ -256,7 +256,11 @@ case "$cmd" in
       py=""
     done
     [ -n "$py" ] || die "the dashboard needs Python 3.8 or later"
-    exec "$py" "$here/dash/server.py" "$@"
+    if [ "${1:-}" = --web ]; then
+      shift
+      exec "$py" "$here/dash/server.py" "$@"
+    fi
+    exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
     sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'

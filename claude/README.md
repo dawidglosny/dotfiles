@@ -101,24 +101,26 @@ finding_answer, mr). It is the record to review from, and the source for the Wez
 
 ### The dashboard
 
+`Ctrl+a t` in WezTerm (a tab `ticket.dash`, like devtop), or in any terminal:
+
 ```bash
 ~/.claude/skills/ticket/bin/ticket dash
 ```
 
-or `Ctrl+a t` in WezTerm: the server runs in a background tab `ticket.dash`, pressing it again only opens the page.
-
-A page in the browser, in the colors of Neovim and WezTerm, with the tickets of all repositories:
+The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
 
 - a board by who has the next move: **needs you** (questions, blocked, or Claude waiting for a permission),
   **building**, **agent review**, **your review** (a draft PR/MR is open);
-- the selected ticket: time per stage, the event log with a replay slider, the reviewer's findings and their answers,
-  `git diff --stat` of its worktree with the files another ticket changes too, and the test runs.
+- the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
+  of its worktree with the files another ticket changes too, and the test runs.
 
-Keys: `j`/`k` move, `[` `]` step through the log, `r` back to live, `o` opens the ticket, `p` the PR/MR, `f` the next
-repository, `a` shows merged tickets (done, worktree removed). It refreshes itself every 2 seconds.
+Keys: `j`/`k` move, `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
+`less`, `o` opens the ticket and `p` the PR/MR in the browser, `f` the next repository, `a` shows merged tickets
+(done, worktree removed), `w` the web version, `q` quits. It refreshes itself every 2 seconds.
 
-`dash/server.py` (Python 3, standard library) only reads: the logs, the WezTerm pane states and `git diff` of the
+The web version, `ticket dash --web`, shows the same in the browser (a slider for the replay, clickable links).
+Its `dash/server.py` (Python 3, standard library) only reads: the logs, the WezTerm pane states and `git diff` of the
 worktrees. It listens on `127.0.0.1:7341` only (another port: `--port N`) and the page loads nothing from the
 internet, so nothing about the tickets leaves the computer. `--no-open` does not open the browser, `--dump` prints
-the state as JSON. `tests/dash.sh` checks it on made-up tickets (CI runs it); `KEEP=1 tests/dash.sh` leaves that
-dashboard running for a look.
+the state as JSON. The terminal version (`dash/tui.py`) uses the same data. `tests/dash.sh` checks both on made-up
+tickets (CI runs it); `KEEP=1 tests/dash.sh` leaves the web version running for a look.
