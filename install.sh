@@ -118,7 +118,7 @@ setup_claude() {
   local merged
   merged="$(jq --arg script "$script" --arg statusline "$statusline" '
     # event, matcher (or null), state for claude-notify.sh
-    [ ["SessionStart", null, "end"], ["SessionEnd", null, "end"],
+    [ ["SessionStart", null, "reset"], ["SessionEnd", null, "end"],
       ["UserPromptSubmit", null, "working"], ["PostToolUse", null, "working"],
       ["PermissionRequest", null, "waiting"], ["PreToolUse", "AskUserQuestion", "waiting"],
       ["Notification", "permission_prompt|elicitation_dialog", "waiting"],

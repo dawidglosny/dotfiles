@@ -19,6 +19,10 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
 - Posting anything to the tracker (questions, the PR link) only after the user says yes to that exact text.
 - Log every stage change and every notable step with `ticket event` (see "Events"). The log is the record the user
   reviews from; a step that is not logged did not happen as far as they can see.
+- Another open ticket may change the same files in its own worktree. `ticket` checks that after every commit,
+  branch and stage event and prints `ticket: WARNING ticket <id> and ticket <other> change the same files: ...`.
+  When you see it: tell the user, re-read those files before editing them further, and keep the change to them
+  minimal. Never edit the other ticket's worktree.
 - If you are stuck (tests you cannot fix, missing access, a contradiction in the ticket): log
   `ticket event <id> stage name=blocked reason="..."`, tell the user what you need, and stop.
 
@@ -133,6 +137,9 @@ Log rounds as `ticket event <id> review round=1 findings=<n>`.
 ## 6. PR / MR
 
 `ticket event <id> stage name=mr`
+
+Run `ticket overlap <id>`: each line is another open ticket and the files both change. List them in the PR/MR
+under "Open points" (`#15 changes orders.ts too: merge order matters`).
 
 Push: `git push -u origin <branch>`. Then open a draft, depending on `git remote get-url origin`:
 - GitHub: `gh pr create --draft --base <base> --title "<title>" --body-file <file>`

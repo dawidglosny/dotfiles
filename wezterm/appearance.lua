@@ -226,7 +226,7 @@ function M.apply(config)
 end
 
 -- Tab title as "1:name", like in tmux. A tab with Claude gets its state color and icon (attention.lua):
--- ○ working, ● waiting for you, ✓ finished (until you look at it).
+-- ○ working, ● waiting for you, ✓ finished (until you look at it). A /ticket session shows "#12 review" as the title.
 wezterm.on('format-tab-title', function(tab)
   local title = tab.tab_title
   if not title or title == '' then
@@ -235,13 +235,18 @@ wezterm.on('format-tab-title', function(tab)
   if #title > 20 then
     title = wezterm.truncate_right(title, 19) .. '…'
   end
-  local text = ' ' .. (tab.tab_index + 1) .. ':' .. title .. ' '
+  -- A /ticket session shows its ticket and stage instead of the title, and ⚠ when it shares files with another
+  local ticket = attention.tab_ticket(tab)
+  if ticket then title = '#' .. ticket.id .. ' ' .. ticket.stage end
   local state = attention.tab_state(tab)
-  if not state then return text end
-  return {
-    { Foreground = { Color = state.color } },
-    { Text = ' ' .. state.icon .. text:sub(2) },
-  }
+  local items = {}
+  if state then table.insert(items, { Foreground = { Color = state.color } }) end
+  table.insert(items, { Text = ' ' .. (state and (state.icon .. ' ') or '') .. (tab.tab_index + 1) .. ':' .. title .. ' ' })
+  if ticket and ticket.overlap ~= '' then
+    table.insert(items, { Foreground = { Color = attention.OVERLAP_COLOR } })
+    table.insert(items, { Text = '⚠ ' })
+  end
+  return items
 end)
 
 -- Left side: workspace. Right side: Claude states, leader / mode + time.

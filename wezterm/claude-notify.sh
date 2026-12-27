@@ -6,14 +6,16 @@
 #   claude-notify.sh working   a prompt was sent / a tool ran (UserPromptSubmit, PostToolUse)
 #   claude-notify.sh waiting   waiting for permission or an answer (PermissionRequest, Notification, AskUserQuestion)
 #   claude-notify.sh done      finished its answer (Stop, StopFailure)
-#   claude-notify.sh end       no state: session started or ended (SessionStart, SessionEnd)
+#   claude-notify.sh reset     no state: a session started, also after /clear or compacting (SessionStart)
+#   claude-notify.sh end       the session ended: no state, and no /ticket ticket on the tab (SessionEnd)
 
 cat >/dev/null # the hook data (JSON) on stdin is not needed
 [ -n "$WEZTERM_PANE" ] || exit 0 # Claude outside WezTerm
 dir="$HOME/.cache/wezterm-claude"
 file="$dir/$WEZTERM_PANE"
 case "$1" in
-  end) rm -f "$file" ;;
+  reset) rm -f "$file" ;;
+  end) rm -f "$file" "$file.ticket" ;; # .ticket: written by the /ticket skill for this pane
   working | waiting | done)
     # PostToolUse runs after every tool: nothing to write when Claude is already working
     [ "$1" = working ] && grep -q '^working' "$file" 2>/dev/null && exit 0

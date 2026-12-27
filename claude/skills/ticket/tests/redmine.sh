@@ -8,7 +8,7 @@ tmp="$(mktemp -d)"
 port=8765
 python3 -I "$here/redmine_mock.py" "$port" "$tmp/put.json" &
 pid=$!
-trap 'kill $pid 2>/dev/null; wait $pid 2>/dev/null; rm -rf "$tmp"' EXIT
+trap 'kill $pid 2>/dev/null; wait $pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
 sleep 1
 export REDMINE_URL="http://127.0.0.1:$port/" REDMINE_API_KEY=test-key-123
 fail() { echo "FAIL: $*" >&2; exit 1; }

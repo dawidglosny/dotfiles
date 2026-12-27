@@ -150,7 +150,7 @@ function Setup-Claude {
     $run = "powershell -NoProfile -ExecutionPolicy Bypass -File"
     # event, matcher ('' = none), state for claude-notify.ps1; same list as in install.sh
     $spec = @(
-        @('SessionStart', '', 'end'), @('SessionEnd', '', 'end'),
+        @('SessionStart', '', 'reset'), @('SessionEnd', '', 'end'),
         @('UserPromptSubmit', '', 'working'), @('PostToolUse', '', 'working'),
         @('PermissionRequest', '', 'waiting'), @('PreToolUse', 'AskUserQuestion', 'waiting'),
         @('Notification', 'permission_prompt|elicitation_dialog', 'waiting'),

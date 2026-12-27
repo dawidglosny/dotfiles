@@ -8,12 +8,19 @@
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
+#   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets
 #
 # State: ${XDG_STATE_HOME:-~/.local/state}/claude-ticket/<repo>/<id>/
 #   ticket.json   the ticket as the adapter returned it
 #   tracker       the adapter name
 #   events.jsonl  one JSON object per line: {"ts","repo","ticket","type",...}; read by the WezTerm tab and the dashboard
 #   stage         the current stage (intake, clarify, branch, implement, review, mr, done, blocked)
+#   overlap       "<other id><TAB><files>" lines: other open tickets whose branches change the same files
+#
+# Overlaps: after every commit, branch or stage event the branches of all open tickets of the repository (those whose
+# worktree still exists) are compared with `git diff --name-only`. A new overlap is logged on both tickets and
+# printed, so the agent that ran the command learns about it too. For the WezTerm tab the ticket, its stage and
+# its overlaps are written to ~/.cache/wezterm-claude/<pane>.ticket (see wezterm/attention.lua).
 #
 # Trackers: trackers/<name>.sh next to bin/, with "get <id>" (prints normalized JSON) and "comment <id> <file>".
 
@@ -21,6 +28,8 @@ set -eu
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 state_root="${XDG_STATE_HOME:-$HOME/.local/state}/claude-ticket"
+pane_dir="$HOME/.cache/wezterm-claude"
+TAB="$(printf '\t')"
 
 die() { printf 'ticket: %s\n' "$*" >&2; exit 1; }
 
@@ -61,7 +70,82 @@ json_field() {
       out = out c
     }
     print out
-  }' "$1" 2>/dev/null
+  }' "$1" 2>/dev/null || true
+}
+
+# Undoes json_escape for the values read back from the log: quotes and backslashes (enough for names and paths)
+json_unescape() {
+  sed -e 's/\\"/"/g' -e 's/\\\\/\\/g'
+}
+
+# The value of <key> in the last event of <type> in a ticket's log, unescaped
+last_field() {
+  { grep "\"type\":\"$2\"" "$1/events.jsonl" 2>/dev/null || true; } | tail -n 1 | json_field - "$3" | json_unescape
+}
+
+# Writes ~/.cache/wezterm-claude/<pane>.ticket: "<id><TAB><stage><TAB><overlaps>". Only for the pane the ticket
+# was last worked in, and not over another ticket that has started in that pane since (unless $2 = force).
+write_pane() {
+  dir="$1"
+  id="$(basename "$dir")"
+  pane="$({ grep '"pane":"' "$dir/events.jsonl" 2>/dev/null || true; } | tail -n 1 | json_field - pane)"
+  [ -n "$pane" ] || return 0
+  file="$pane_dir/$pane.ticket"
+  if [ "${2:-}" != force ] && [ -f "$file" ] && [ "$(cut -f 1 "$file")" != "$id" ]; then return 0; fi
+  overlaps="$(awk -F '\t' 'NR <= 3 { printf "%s#%s: %s", (NR > 1 ? "; " : ""), $1, $2 }' "$dir/overlap" 2>/dev/null || true)"
+  mkdir -p "$pane_dir"
+  printf '%s\t%s\t%s\n' "$id" "$(cat "$dir/stage" 2>/dev/null || echo intake)" "$overlaps" > "$file.tmp"
+  mv -f "$file.tmp" "$file"
+}
+
+# Compares the branches of all open tickets of the repository, updates their overlap files and panes, logs overlaps
+# that are new on both tickets, and prints those of ticket $1 (the one the agent is working on)
+refresh_overlaps() {
+  current="${1:-}"
+  root="$state_root/$(repo_name)"
+  [ -d "$root" ] || return 0
+  changes="$(mktemp)"
+  for d in "$root"/*/; do
+    d="${d%/}"
+    [ -f "$d/events.jsonl" ] || continue
+    branch="$(last_field "$d" branch name)"
+    path="$(last_field "$d" branch path)"
+    base="$(last_field "$d" branch base)"
+    # Open = it has a branch and its worktree still exists (it is removed after the merge)
+    [ -n "$branch" ] && [ -d "$path" ] && git rev-parse -q --verify "refs/heads/$branch" >/dev/null || continue
+    ref="${base:-main}"
+    git rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null && ref="origin/$ref"
+    git diff --name-only "$ref...$branch" 2>/dev/null | sed "s|^|$(basename "$d")$TAB|" >> "$changes" || true
+  done
+  # "<id> TAB <file>" lines -> "<id> TAB <other id> TAB <file, file>" for every pair sharing files
+  pairs="$(awk -F '\t' '
+    { owners[$2] = owners[$2] SUBSEP $1; ids[$1] = 1 }
+    END {
+      for (f in owners) {
+        n = split(substr(owners[f], 2), who, SUBSEP)
+        for (i = 1; i <= n; i++) for (j = 1; j <= n; j++)
+          if (who[i] != who[j]) shared[who[i] SUBSEP who[j]] = shared[who[i] SUBSEP who[j]] (shared[who[i] SUBSEP who[j]] == "" ? "" : ", ") f
+      }
+      for (k in shared) { split(k, ab, SUBSEP); print ab[1] "\t" ab[2] "\t" shared[k] }
+    }' "$changes" | sort)"
+  rm -f "$changes"
+  for d in "$root"/*/; do
+    d="${d%/}"
+    [ -f "$d/events.jsonl" ] || continue
+    id="$(basename "$d")"
+    new="$(printf '%s\n' "$pairs" | awk -F '\t' -v id="$id" '$1 == id { print $2 "\t" $3 }')"
+    old="$(cat "$d/overlap" 2>/dev/null || true)"
+    [ "$new" = "$old" ] && continue
+    if [ -n "$new" ]; then printf '%s\n' "$new" > "$d/overlap"; else rm -f "$d/overlap"; fi
+    printf '%s\n' "$new" | while IFS="$TAB" read -r other files; do
+      [ -n "$other" ] || continue
+      printf '%s\n' "$old" | grep -q "^$other$TAB" && continue
+      log_event "$d" "$id" overlap with="$other" files="$files"
+      [ "$id" = "$current" ] || continue
+      printf 'ticket: WARNING ticket %s and ticket %s change the same files: %s. Re-read them before editing; mention it in the PR/MR.\n' "$id" "$other" "$files"
+    done
+    write_pane "$d"
+  done
 }
 
 # Appends {"ts","repo","ticket","type", key: value…} to events.jsonl
@@ -70,7 +154,8 @@ log_event() {
   shift 3
   line="{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"repo\":\"$(json_escape "$(repo_name)")\""
   line="$line,\"ticket\":\"$(json_escape "$id")\",\"type\":\"$(json_escape "$type")\""
-  [ -n "${WEZTERM_PANE:-}" ] && line="$line,\"pane\":\"$WEZTERM_PANE\""
+  # The pane tells WezTerm where the ticket runs; an overlap is logged on the other ticket too, from this pane
+  [ -n "${WEZTERM_PANE:-}" ] && [ "$type" != overlap ] && line="$line,\"pane\":\"$WEZTERM_PANE\""
   for pair in "$@"; do
     case "$pair" in *=*) ;; *) die "expected key=value, got: $pair" ;; esac
     key="${pair%%=*}"
@@ -108,6 +193,7 @@ case "$cmd" in
       title:="$(json_field "$dir/ticket.json" title)" url:="$(json_field "$dir/ticket.json" url)"
     printf 'intake\n' > "$dir/stage"
     log_event "$dir" "$id" stage name=intake
+    write_pane "$dir" force
     cat "$dir/ticket.json"
     printf '\n'
     ;;
@@ -121,6 +207,18 @@ case "$cmd" in
     if [ "$type" = stage ]; then
       for pair in "$@"; do
         case "$pair" in name=*) printf '%s\n' "${pair#name=}" > "$dir/stage" ;; esac
+      done
+      write_pane "$dir"
+    fi
+    case "$type" in commit | branch | stage) refresh_overlaps "$id" ;; esac
+    ;;
+  overlap)
+    refresh_overlaps >/dev/null
+    if [ $# -eq 1 ]; then
+      cat "$(ticket_dir "$1")/overlap" 2>/dev/null || true
+    else
+      for f in "$state_root/$(repo_name)"/*/overlap; do
+        [ -f "$f" ] && sed "s|^|$(basename "$(dirname "$f")") <-> |" "$f"
       done
     fi
     ;;

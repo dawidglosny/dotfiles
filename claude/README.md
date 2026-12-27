@@ -25,6 +25,19 @@ Claude takes the ticket through seven stages and logs each step:
 
 It never merges, never pushes to the base branch, and posts nothing to the tracker without your yes.
 
+### Several tickets at once
+
+Each ticket gets its own session, worktree and branch, so they never touch each other's files, but two branches
+that change the same file will conflict when the second one is merged. After every commit `ticket` compares the
+branches of all open tickets of the repository (those whose worktree still exists):
+
+- the agent gets a warning in its output and mentions it in the PR/MR;
+- both tickets log an `overlap` event;
+- in WezTerm the tabs show `⚠`, the bar `⚠ #12↔#15`, and a notification names the files.
+
+The tab of a `/ticket` session shows `#12 review` (the ticket and its stage) instead of the title, with the usual
+colors: blue working, orange waiting for you, green finished.
+
 ### Per repository: `.claude/ticket.json`
 
 All fields are optional; without the file the defaults are guessed from the repository.
@@ -54,7 +67,8 @@ is one new file.
 | `github` | `gh auth login` |
 | `redmine` | Redmine or Easy Redmine with the REST API on (an admin enables it), `REDMINE_URL` and your API key; curl, jq |
 
-`tests/redmine.sh` checks the Redmine adapter against a fake API (CI runs it).
+`tests/redmine.sh` checks the Redmine adapter against a fake API and `tests/overlap.sh` the overlap warnings on
+two tickets in a scratch repository (CI runs both).
 
 ### At work: Easy Redmine + GitLab
 
