@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -250,8 +251,20 @@ def main():
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     except OSError:
-        print(f"ticket.dash: port {args.port} is taken: is the dashboard already running? "
-              f"(another port: ticket dash --port N)", file=sys.stderr)
+        # Already running (another `ticket dash`, or Ctrl+a t in WezTerm): just open it
+        url = f"http://127.0.0.1:{args.port}/"
+        try:
+            with urllib.request.urlopen(url + "api/state", timeout=2) as res:
+                running = res.status == 200 and b'"tickets"' in res.read()
+        except (OSError, ValueError):
+            running = False
+        if running:
+            print(f"ticket.dash is already running on {url}")
+            if not args.no_open:
+                webbrowser.open(url)
+            return
+        print(f"ticket.dash: port {args.port} is taken by another program (another port: ticket dash --port N)",
+              file=sys.stderr)
         sys.exit(1)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"ticket.dash on {url} (Ctrl+C to stop)", flush=True)

@@ -139,6 +139,26 @@ for _, root in ipairs(projects.roots) do
 end
 local devtop = tool_tab('devtop', table.concat(devtop_cmd, ' '))
 
+-- ─── Leader t: ticket.dash, the dashboard of the /ticket sessions (claude/skills/ticket/dash) ───
+-- The server runs in its own tab titled ticket.dash and opens the browser; quitting it (Ctrl+c) closes the tab.
+-- When the tab is already there, only the browser opens again, and you stay where you are.
+local DASH_URL = 'http://127.0.0.1:7341/'
+local dash_server = wezterm.home_dir .. '/.claude/skills/ticket/dash/server.py'
+local dash_cmd = platform.is_windows and ("py -3 '" .. dash_server:gsub('/', '\\') .. "'")
+  or ("exec /usr/bin/python3 '" .. dash_server .. "'")
+local ticket_dash = wezterm.action_callback(function(window)
+  for _, tab in ipairs(window:mux_window():tabs()) do
+    if tab:get_title() == 'ticket.dash' then
+      wezterm.open_with(DASH_URL)
+      return
+    end
+  end
+  local current = window:active_tab()
+  local tab = window:mux_window():spawn_tab { args = platform.shell_command(dash_cmd) }
+  tab:set_title('ticket.dash')
+  current:activate() -- the server tab stays in the background: the page is in the browser
+end)
+
 -- Leader u: pick a URL on the screen and open it in the browser
 local open_url = act.QuickSelectArgs {
   label = 'open URL',
@@ -213,6 +233,7 @@ function M.apply(config)
     -- Tools
     { key = 'm', mods = 'LEADER', action = devtop },
     { key = 'M', mods = 'LEADER|SHIFT', action = btop },
+    { key = 't', mods = 'LEADER', action = ticket_dash },
     { key = ':', mods = 'LEADER|SHIFT', action = act.ActivateCommandPalette },
     { key = 'R', mods = 'LEADER|SHIFT', action = act.ReloadConfiguration },
   }

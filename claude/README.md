@@ -105,6 +105,8 @@ finding_answer, mr). It is the record to review from, and the source for the Wez
 ~/.claude/skills/ticket/bin/ticket dash
 ```
 
+or `Ctrl+a t` in WezTerm: the server runs in a background tab `ticket.dash`, pressing it again only opens the page.
+
 A page in the browser, in the colors of Neovim and WezTerm, with the tickets of all repositories:
 
 - a board by who has the next move: **needs you** (questions, blocked, or Claude waiting for a permission),

@@ -48,7 +48,7 @@ Two leaders:
 | `!command` | runs a command in the shell |
 | `/ide`, `/clear`, `/help` | connects to Neovim, clears the conversation, shows help |
 | `/ticket 123` | takes ticket 123 to a draft PR/MR: plan and questions, worktree, code and tests, review by a second agent; its tab shows `#123 review`, `⚠` = another ticket changes the same files ([claude/README.md](claude/README.md)) |
-| `~/.claude/skills/ticket/bin/ticket dash` | all tickets in the browser: board, stage times, event log with replay, findings, diff; `j`/`k`, `[` `]`, `o`, `p` |
+| `Ctrl+a t` or `~/.claude/skills/ticket/bin/ticket dash` | all tickets in the browser: board, stage times, event log with replay, findings, diff; `j`/`k`, `[` `]`, `o`, `p` |
 
 ---
 
@@ -102,6 +102,7 @@ Two leaders:
 |---|---|
 | `m` | **devtop**: which developer things are running and how much they use. Projects (npm run dev, tauri dev with ports, Neovim + LSP, Claude), editors, browsers, Docker. ⚠ = a process without a terminal (a forgotten server); `x` kills the selected one, `q` quits |
 | `M` | full resource monitor (btop; Task Manager on Windows); `q` closes |
+| `t` | **ticket.dash** in the browser: all `/ticket` sessions. The server runs in a background tab `ticket.dash` (`Ctrl+c` there stops it); pressing again just opens the page |
 | `:` | command palette |
 | `R` | reload the config |
 | `Cmd` + mouse drag (without `Ctrl+a`) | move the WezTerm window (Windows: `Alt`) |
