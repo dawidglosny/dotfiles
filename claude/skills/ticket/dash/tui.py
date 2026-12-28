@@ -14,8 +14,8 @@ Keys: Tab my tickets / the board, j/k ticket, Enter the ticket screen (one ticke
 it and the statuses it can move to on the left; its history on the right, the tracker's comments and changes ◆ with
 the agent's steps ●; Tab switches, j/k ctrl-d/u scroll, Enter goes to the agent's tab, Esc back), s status (picked
 from those allowed), c comment (in $EDITOR, posted after y), A assignee (picked from the project's members), g hand
-it to an agent (a note on what you did, then /ticket in a new WezTerm tab; it continues your branch), u reload my
-tickets, [ ] step through the log, r live, d the full diff in less, o ticket, p PR/MR, f repository, a merged
+it to an agent (a note on what you did, then /ticket in a new WezTerm tab; it continues your branch), x close a run
+(done, logged here; then its worktree removed if it is merged or pushed and clean), u reload my tickets, [ ] step through the log, r live, d the full diff in less, o ticket, p PR/MR, f repository, a merged
 tickets, w the web page, q quit. Status, comment and assignee go to the tracker only after you say y, in the
 background; the footer shows each step (⋯ running, ✓ done, ✗ the tracker's error).
 `--once WxH [--focus mine] [--ticket <id>]` prints one frame as plain text (for tests); --ticket: the ticket screen of
@@ -667,6 +667,7 @@ def flow_strip(snap, view, width, height):
         lines.append(track + [("  ", None)] + label)
 
     seen = {t["key"]: t for t in tickets}
+    id_w = max(len(t["id"]) for t in tickets) + 3
     feed = sorted(((e.get("ts") or "", t, e) for t in seen.values() for e in t["events"]
                    if e.get("type") not in ("stage",)), key=lambda x: x[0], reverse=True)[:feed_n]
     if feed and tall:
@@ -675,7 +676,7 @@ def flow_strip(snap, view, width, height):
         kind = e.get("type", "")
         icon, style = ("?", "orange") if kind in ("question", "answer") else \
             ("◆", "blue") if kind in ("status", "comment", "assign") else ("●", STYLE_OF_TYPE.get(kind, "dim"))
-        lines.append([(hhmm(ts) + "  ", "dim"), (f"#{t['id']:<6}", "fg"), (icon + " ", style),
+        lines.append([(hhmm(ts) + "  ", "dim"), (f"#{t['id']}".ljust(id_w), "fg"), (icon + " ", style),
                       (f"{kind:<14} ", style), (event_text(e), "dim")])
     more = len(tickets) - len(lanes)
     title = [("flow", "hi"), (f" · {len(tickets)} open" + (f", {more} more on the board" if more > 0 else ""), "dim")]
@@ -873,7 +874,7 @@ def detail_frame(snap, view, width, height, foot_w=None):
 
     foot = [(" TICKET ", "mode"), (f" {repo} ", "seg"), (f" #{tid} {d.get('status') or ''} ", "bar")]
     keys = view.message or view.activity.recent() or (
-        "s status · A assignee · c comment · g hand to agent · " + ("enter agent's tab · " if agent and agent.get("pane") else "")
+        "s status · A assignee · c comment · g hand to agent · " + ("enter agent's tab · x close run · " if agent and agent.get("pane") else "x close run · " if agent else "")
         + "tab ticket/history · j/k ctrl-d/u scroll · o browser · r reload · esc back")
     keys = clip([(f" {keys} ", "bar-dim")], foot_w - length(foot))
     rows = [clip(r, width) for r in rows[:height - 1]] + [[] for _ in range(max(0, height - 1 - len(rows)))]
@@ -1006,7 +1007,7 @@ def board_frame(snap, view, width, height, mine=None):
     else:
         foot = [(f" {mode} ", "mode"), (f" {sel['repo'] if sel else '-'} ", "seg"),
                 (f" #{sel['id']} {sel['stage']} " if sel else "", "bar")]
-        keys = view.message or view.activity.recent() or ("j/k move · enter open · s status · c comment · A assignee · [ ] replay · r live · d diff · o ticket · p pr · "
+        keys = view.message or view.activity.recent() or ("j/k move · enter open · s status · c comment · A assignee · x close run · [ ] replay · r live · d diff · o ticket · p pr · "
                                 "f repo · a archived · w web · tab my tickets · q quit")
     keys = clip([(f" {keys} ", "bar-dim")], width - length(foot))
     rows = rows[:height - 1] + [[] for _ in range(max(0, height - 1 - len(rows)))]
@@ -1317,6 +1318,53 @@ def hand_over(target, screen, attrs, curses, agent=None, title=""):
     return start_ticket(target, title)
 
 
+def keep_reason(worktree, base):
+    """Why a closed run's worktree must stay, or None when removing it loses nothing: no uncommitted changes, and
+    its commits are in origin/<base> (merged) or pushed to its upstream."""
+    git = lambda *a: subprocess.run(["git", "-C", worktree, *a], capture_output=True, text=True, timeout=20)  # noqa: E731
+    try:
+        if git("status", "--porcelain").stdout.strip():
+            return "uncommitted changes"
+        if git("merge-base", "--is-ancestor", "HEAD", f"origin/{base or 'main'}").returncode == 0:
+            return None
+        ahead = git("rev-list", "--count", "@{u}..HEAD")
+        if ahead.returncode == 0 and ahead.stdout.strip() == "0":
+            return None
+    except (OSError, subprocess.SubprocessError) as error:
+        return str(error)
+    return "commits not pushed"
+
+
+def close_run(t, root, confirm):
+    """x: the run is over (merged, abandoned, or stuck where the agent could not log): stage done, logged from here,
+    then the worktree removed if that loses nothing; the board archives it then. The tracker is not touched.
+    confirm(question) -> bool."""
+    if not t:
+        return "no run picked"
+    if not root:
+        return "this repository's folder is not known"
+    tid = t["id"]
+    if t["stage"] != "done":
+        busy = f"an agent is on it ({t['agent']}); " if t["agent"] in ("working", "waiting") else ""
+        if not confirm(f"close the run of #{tid} ({t['repo']}, {t['stage']})? {busy}the tracker stays as it is. y/N "):
+            return "close cancelled"
+        ok, line = run_ticket(root, "event", tid, "stage", "name=done", "by=dashboard")
+        if not ok:
+            return f"✗ {line}"
+    wt = t["worktree"]
+    if not wt:
+        return f"#{tid} closed"
+    why = keep_reason(wt, t["base"])
+    if why:
+        return f"#{tid} closed; its worktree stays: {why} ({wt})"
+    if not confirm(f"remove its worktree {wt}? (the branch {t['branch'] or '-'} stays) y/N "):
+        return f"#{tid} closed; worktree kept"
+    out = subprocess.run(["git", "-C", root, "worktree", "remove", wt], capture_output=True, text=True, timeout=30)
+    if out.returncode != 0:
+        return f"#{tid} closed; ✗ git worktree remove: {((out.stderr or out.stdout).strip().splitlines() or ['failed'])[-1]}"
+    return f"#{tid} closed and its worktree removed"
+
+
 def go_to_agent(agent):
     """Enter on the ticket screen: the WezTerm tab the agent works in."""
     pane = (agent or {}).get("pane") or ""
@@ -1392,6 +1440,9 @@ def ui(screen, args):
                 x += len(text)
         screen.refresh()
 
+    def confirm(question):
+        return (ask(screen, attrs, curses, question) or "").lower() == "y"
+
     def changed():
         """After a step in the tracker: the open ticket again, and my tickets (status or assignee may differ)."""
         if view.detail is not None:
@@ -1453,6 +1504,9 @@ def ui(screen, args):
                 view.message = show_diff(agent, curses, screen)
             elif ch == "r":
                 dt.ticket.load()
+            elif ch == "x":
+                view.message = close_run(agent, snap.get("roots", {}).get(agent["repo"]) if agent else None, confirm)
+                fetched = 0.0
             continue
 
         vs = view.visible(snap)
@@ -1516,6 +1570,9 @@ def ui(screen, args):
         elif ch == "f":
             repos = ["all"] + sorted({x["repo"] for x in snap["tickets"]})
             view.repo = repos[(repos.index(view.repo) + 1) % len(repos)] if view.repo in repos else "all"
+        elif ch == "x" and view.focus == "board":
+            view.message = close_run(t, snap.get("roots", {}).get(t["repo"]) if t else None, confirm)
+            fetched = 0.0
         elif ch == "a":
             view.archived = not view.archived
         elif ch == "w":

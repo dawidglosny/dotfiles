@@ -138,6 +138,41 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://1
 code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/../server.py")"
 [ "$code" = 404 ] || fail "path outside the page got $code"
 
+# x closes a run: done, logged from the dashboard; its worktree goes only when that loses nothing (merged or
+# pushed, nothing uncommitted), and only after a second y; the tracker is not asked
+git init -q --bare "$tmp/origin.git"
+git -C "$tmp/shop" remote add origin "$tmp/origin.git" && git -C "$tmp/shop" push -q origin main
+git -C "$tmp/shop" worktree add -q -b feature/1300-done "$tmp/shop/.claude/worktrees/ticket-1300" main
+ev 1300 '"type":"start","tracker":"redmine","title":"Merged one"'
+ev 1300 "\"type\":\"branch\",\"name\":\"feature/1300-done\",\"base\":\"main\",\"path\":\"$tmp/shop/.claude/worktrees/ticket-1300\""
+echo implement > "$root/1300/stage"
+python3 - "$here/dash" "$tmp/shop" <<'PY' || fail "x: closing runs (see above)"
+import sys; sys.path.insert(0, sys.argv[1]); root = sys.argv[2]; sys.argv = sys.argv[:1]
+from tui import close_run
+from server import snapshot
+t = lambda tid: {x["id"]: x for x in snapshot()["tickets"]}[tid]  # noqa: E731
+asked = []
+def yes(q): asked.append(q); return True
+def no(q): asked.append(q); return False
+
+assert close_run(t("1251"), root, no) == "close cancelled" and t("1251")["stage"] == "clarify"
+said = close_run(t("1251"), root, yes)  # no worktree: done is the end, archived
+assert said == "#1251 closed" and t("1251")["archived"], said
+assert t("1251")["events"][-1].get("by") == "dashboard" and "pane" not in t("1251")["events"][-1]
+
+said = close_run(t("1234"), root, yes)  # an agent works on it, its commit is not pushed: the worktree stays
+assert "an agent is on it (working)" in asked[-1], asked
+assert said.startswith("#1234 closed; its worktree stays: commits not pushed"), said
+assert t("1234")["stage"] == "done" and not t("1234")["archived"]
+
+asked.clear()
+said = close_run(t("1300"), root, yes)  # its HEAD is in origin/main: removed after the second y
+assert len(asked) == 2 and "remove its worktree" in asked[1] and "feature/1300-done stays" in asked[1], asked
+assert said == "#1300 closed and its worktree removed" and t("1300")["archived"], said
+assert close_run(t("1234"), root, no) .startswith("#1234 closed; its worktree stays")  # done: asks nothing again
+PY
+git -C "$tmp/shop" rev-parse -q --verify feature/1300-done >/dev/null || fail "x removed the branch too"
+
 if [ "${KEEP:-}" = 1 ]; then
   printf 'ticket.dash test server: http://127.0.0.1:%s/ (pid %s, state %s)\n' "$port" "$pid" "$tmp"
 else

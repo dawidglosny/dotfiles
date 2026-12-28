@@ -48,7 +48,7 @@ Two leaders:
 | `!command` | runs a command in the shell |
 | `/ide`, `/clear`, `/help` | connects to Neovim, clears the conversation, shows help |
 | `/ticket 123` | takes ticket 123 to a draft PR/MR: plan and questions, worktree, code and tests, review by a second agent; its tab shows `#123 review`, `⚠` = another ticket changes the same files ([claude/README.md](claude/README.md)) |
-| `Ctrl+a t` or `~/.claude/skills/ticket/bin/ticket dash` | your tickets from the tracker and all `/ticket` sessions in the terminal: the flow of the agents' work across the stages, board, stage times, event log with replay, findings, diff (`--web`: in the browser). `Enter` one ticket: data, agent, allowed statuses, history (tracker ◆ + agent ●), `s` status, `c` comment, `A` assignee, `g` hand it to an agent (with a note; it continues your branch) |
+| `Ctrl+a t` or `~/.claude/skills/ticket/bin/ticket dash` | your tickets from the tracker and all `/ticket` sessions in the terminal: the flow of the agents' work across the stages, board, stage times, event log with replay, findings, diff (`--web`: in the browser). `Enter` one ticket: data, agent, allowed statuses, history (tracker ◆ + agent ●), `s` status, `c` comment, `A` assignee, `g` hand it to an agent (with a note; it continues your branch), `x` close a run (done; its worktree removed if merged or pushed) |
 | `ticket mine` · `ticket status 123 test` · `ticket comment 123 file` · `ticket assign 123 me` · `ticket history 123` | your open tickets, set a status (`ticket statuses 123`: the allowed ones), post a comment, assign (an id from `ticket assignees 123`, me, none), what happened to it; any tracker |
 
 ---
@@ -103,7 +103,7 @@ Two leaders:
 |---|---|
 | `m` | **devtop**: which developer things are running and how much they use. Projects (npm run dev, tauri dev with ports, Neovim + LSP, Claude), editors, browsers, Docker. ⚠ = a process without a terminal (a forgotten server); `x` kills the selected one, `q` quits |
 | `M` | full resource monitor (btop; Task Manager on Windows); `q` closes |
-| `t` | **ticket.dash**: all `/ticket` sessions in a tab, by who has the next move; stage times, event log, findings, diff. `Tab` my tickets / board, `j`/`k` move, `s` status, `c` comment, `g` `/ticket` in a new tab, `[` `]` replay, `d` diff, `o`/`p` ticket/PR in the browser, `w` web version, `q` quits |
+| `t` | **ticket.dash**: all `/ticket` sessions in a tab, by who has the next move; stage times, event log, findings, diff. `Tab` my tickets / board, `j`/`k` move, `s` status, `c` comment, `g` `/ticket` in a new tab, `x` close a run, `[` `]` replay, `d` diff, `o`/`p` ticket/PR in the browser, `w` web version, `q` quits |
 | `:` | command palette |
 | `R` | reload the config |
 | `Cmd` + mouse drag (without `Ctrl+a`) | move the WezTerm window (Windows: `Alt`) |
