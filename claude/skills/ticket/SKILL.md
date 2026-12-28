@@ -109,7 +109,8 @@ Log each one: `ticket event <id> question text="..."`, and each answer: `ticket 
 Then ask for a go-ahead on the plan and wait for it. Log it as `ticket event <id> plan text="<the plan, short>"`.
 
 If the ticket itself is unclear in a way the author should settle, offer to post the questions as a comment:
-show the exact text, and only on a yes write it to a file and run `ticket comment <id> <file>`.
+show the exact text, and only on a yes write it to a file (with your file tool, not `printf … > file &&`) and
+run `ticket comment <id> <file>` as a command of its own; it prints `ticket: comment posted to #<id>`.
 
 ## 3. Branch
 
@@ -199,7 +200,8 @@ the merge order may matter.
 
 Run the push and the `gh`/`glab` command each on its own, from the worktree as the working directory (or
 `git -C <worktree> push …`), never chained after `cd … &&`: the sandbox lets a command out only when every part of
-it is allowed, so a chain stays inside even where the user allowed `git push` and `glab`.
+it is allowed, so a chain stays inside even where the user allowed `git push` and `glab`. The same goes for
+`ticket` itself: run it alone, by its full path.
 
 Push: `git push -u origin <branch>`. If SSH refuses the key (`Permission denied (publickey)`), the key has a
 passphrase and is not in the SSH agent, and you cannot type it: ask the user to load it once in their own

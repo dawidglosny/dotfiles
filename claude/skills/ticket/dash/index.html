@@ -160,7 +160,7 @@ function render() {
     (need ? `<span class="c-waiting">● ${need} need you</span>  ` : "") +
     (work ? `<span class="c-working">○ ${work} working</span>  ` : "") +
     [...pairs].map((p) => `<span class="c-red">⚠ #${esc(p.split("|")[0]).replace("↔", "↔#")}</span>`).join("  ") ||
-    `<span class="dim">nothing open</span>`;
+    `<span class="dim">no agent at work</span>`;
 
   const repos = ["all", ...new Set(d.tickets.map((t) => t.repo))];
   document.getElementById("repos").innerHTML = `<span class="dim" style="padding:2px 6px 2px 0">repo:</span>` +

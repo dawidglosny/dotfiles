@@ -67,7 +67,8 @@ sts="$("$ticket" statuses 5)"
 [ "$(printf '%s\n' "$sts" | jq -sc 'map(.name + (if .current then "*" else "" end))')" = \
   '["open","needs review","test*","in progress","review","closed"]' ] || fail "github statuses: $sts"
 printf 'Ready for a look\n' > "$tmp/note.md"
-"$ticket" comment 5 "$tmp/note.md" || fail "comment without a started ticket"
+said="$("$ticket" comment 5 "$tmp/note.md")" || fail "comment without a started ticket"
+[ "$said" = "ticket: comment posted to #5" ] || fail "comment says: $said"
 grep -q "^issue comment 5 --body-file $tmp/note.md" "$GH_LOG" || fail "comment: $(cat "$GH_LOG")"
 
 # ticket branches: work already done on a ticket, for /ticket's branch step. A clean ticket: none; the user's branch

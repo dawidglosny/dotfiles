@@ -335,6 +335,7 @@ case "$cmd" in
     if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
     run_adapter "$tracker" comment "$1" "$2"
     if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" comment file="$2"; fi
+    printf 'ticket: comment posted to #%s\n' "$1"
     ;;
   mine)
     load_config

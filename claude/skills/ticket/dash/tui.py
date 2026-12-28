@@ -924,7 +924,7 @@ def board_frame(snap, view, width, height, mine=None):
     head += [(f"○ {work} working  ", "blue")] if work else []
     head += [(f"⚠ {p}  ", "red") for p in pairs]
     if not (need or work or pairs):
-        head.append(("nothing open", "dim"))
+        head.append(("no agent at work", "dim"))
     right = [(f"repo: {view.repo}" + ("  +archived" if view.archived else "") + "   ", "dim"),
              (time.strftime("%H:%M", time.localtime(now)), "hi")]
     head = clip(head, width - length(right) - 1)
