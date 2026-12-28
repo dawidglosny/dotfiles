@@ -33,6 +33,12 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 The scripts are safe to run repeatedly: anything already in place is skipped. `--links` (`-Links`
 on Windows) only creates the config links, without installing tools.
 
+The first run asks where your tickets and PRs/MRs are, for the `/ticket` skill: `github`, `gitlab`, `redmine`,
+`jira` (several with commas, e.g. `redmine,gitlab` at work), or `none`. Only their tools are installed: `gh` for
+GitHub, `glab` for GitLab; Redmine needs only curl and jq; Jira has no adapter yet. The answer is kept in
+`~/.config/dotfiles/install.conf`; to change it: `./install.sh --trackers github,redmine`
+(`-Trackers github,redmine` on Windows). Without a terminal (CI) it takes `github`.
+
 ### What they install
 
 | | macOS | Windows |
@@ -40,7 +46,7 @@ on Windows) only creates the config links, without installing tools.
 | Terminal and editor | WezTerm nightly, Neovim | the same + PowerShell 7 |
 | Neovim tools | git, ripgrep, fd, tree-sitter-cli, stylua, prettierd | the same + Node LTS and zig (C compiler for treesitter) |
 | Rust | rustup (official script) | rustup + Visual Studio Build Tools (C++ linker) + WebView2 (Tauri) |
-| Claude Code | official installer; jq (settings, status line, Redmine adapter), glab (GitLab merge requests from `/ticket`) | official installer, jq, glab |
+| Claude Code | official installer; jq (settings, status line, Redmine adapter); gh and/or glab for the trackers you chose | official installer, jq, gh / glab |
 | Monitors | btop (`Ctrl+a M`); devtop (`Ctrl+a m`) is a script in the repo running on the system Python | Python 3.12 and windows-curses for devtop; `Ctrl+a M` opens the Task Manager |
 | Neovim plugins | pinned by `nvim/lazy-lock.json` | pinned by `nvim/lazy-lock.json` |
 

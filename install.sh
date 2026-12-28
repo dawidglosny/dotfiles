@@ -2,13 +2,20 @@
 # Setup on macOS: tools from the Brewfile, symlinks to the configs, Neovim plugins.
 # Safe to run repeatedly: anything already in place is skipped.
 #
-#   ./install.sh            everything
-#   ./install.sh --links    only the symlinks (no brew or npm)
+#   ./install.sh                          everything
+#   ./install.sh --links                  only the symlinks (no brew or npm)
+#   ./install.sh --trackers github,redmine
+#                                         where your tickets and PRs/MRs are (github, gitlab, redmine, jira, or
+#                                         none), for the /ticket skill: their tools are installed (gh, glab). Without it the script asks once and remembers the
+#                                         answer in ~/.config/dotfiles/install.conf.
 
 set -euo pipefail
 
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAMP="$(date +%Y%m%d-%H%M%S)"
+
+TRACKERS_CONF="$HOME/.config/dotfiles/install.conf"
+TRACKERS_KNOWN="github gitlab redmine jira"
 
 info() { printf '\033[34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m!!\033[0m  %s\n' "$*"; }
@@ -41,6 +48,52 @@ npm_global() {
   npm install "${npm_args[@]}" "$pkg"
 }
 
+# The trackers you use: --trackers, else install.conf, else a question (on a terminal; otherwise github).
+# Prints them space-separated and saves them to install.conf.
+choose_trackers() {
+  local given="$1" list=""
+  if [ -z "$given" ] && [ -f "$TRACKERS_CONF" ]; then
+    given="$(sed -n 's/^trackers=//p' "$TRACKERS_CONF")"
+  fi
+  if [ -z "$given" ]; then
+    if [ -t 0 ]; then
+      printf 'Where are your tickets and PRs/MRs, for /ticket? (%s, or none; e.g. redmine,gitlab) [github]: ' \
+        "${TRACKERS_KNOWN// /, }" >&2
+      read -r given
+    fi
+    given="${given:-github}"
+  fi
+  local t
+  for t in ${given//,/ }; do
+    case " $TRACKERS_KNOWN none " in
+      *" $t "*) [ "$t" = none ] || list="$list $t" ;;
+      *) warn "unknown tracker '$t' (known: $TRACKERS_KNOWN)" >&2 ;;
+    esac
+  done
+  list="${list# }"
+  mkdir -p "$(dirname "$TRACKERS_CONF")"
+  printf 'trackers=%s\n' "${list:-none}" > "$TRACKERS_CONF"
+  printf '%s' "$list"
+}
+
+# The command-line tools of the trackers: gh (GitHub issues and PRs), glab (GitLab merge requests). Redmine needs
+# only curl and jq, which are there anyway; Jira has no /ticket adapter yet.
+install_tracker_tools() {
+  local t formula
+  for t in $TRACKERS; do
+    case "$t" in
+      github) formula=gh ;;
+      gitlab) formula=glab ;;
+      jira) warn "/ticket has no Jira adapter yet (claude/skills/ticket/trackers/)"; continue ;;
+      *) continue ;;
+    esac
+    if ! brew list --formula "$formula" >/dev/null 2>&1; then
+      info "brew install $formula ($t)"
+      brew install "$formula" || warn "$formula could not be installed"
+    fi
+  done
+}
+
 install_tools() {
   if ! command -v brew >/dev/null; then
     warn "Homebrew is missing. Install it from https://brew.sh and run the script again."
@@ -48,6 +101,7 @@ install_tools() {
   fi
   info "brew bundle"
   brew bundle --no-upgrade --file="$DOTFILES/Brewfile"
+  install_tracker_tools
 
   # Node can come from nvm or brew; prettierd has to be reinstalled after every Node version change.
   # Node from the .pkg installer has a global prefix /usr/local owned by root: then instead of sudo
@@ -146,6 +200,17 @@ install_plugins() {
   nvim --headless "+Lazy! restore" +qa
 }
 
+LINKS_ONLY="" TRACKERS_ARG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --links) LINKS_ONLY=1 ;;
+    --trackers) TRACKERS_ARG="${2:?--trackers needs a list, e.g. github,redmine}"; shift ;;
+    --trackers=*) TRACKERS_ARG="${1#--trackers=}" ;;
+    *) warn "unknown option $1 (see the top of install.sh)"; exit 1 ;;
+  esac
+  shift
+done
+
 link nvim "$HOME/.config/nvim"
 link wezterm "$HOME/.config/wezterm"
 link btop/themes "$HOME/.config/btop/themes"
@@ -154,7 +219,9 @@ setup_btop
 setup_claude
 ensure_path
 
-if [ "${1:-}" != "--links" ]; then
+if [ -z "$LINKS_ONLY" ]; then
+  TRACKERS="$(choose_trackers "$TRACKERS_ARG")"
+  info "trackers: ${TRACKERS:-none} (another choice: ./install.sh --trackers github,redmine)"
   install_tools
   install_plugins
 fi

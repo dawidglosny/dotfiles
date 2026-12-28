@@ -3,10 +3,14 @@
 #
 #   .\install.ps1           everything
 #   .\install.ps1 -Links    only the links (no winget or npm)
+#   .\install.ps1 -Trackers github,redmine
+#                           where your tickets and PRs/MRs are (github, gitlab, redmine, jira, or none), for the
+#                           /ticket skill: their tools are installed (gh, glab). Without it the script asks once and
+#                           remembers the answer in ~\.config\dotfiles\install.conf.
 #
 # The links are junctions, so neither admin rights nor developer mode are needed.
 
-param([switch]$Links)
+param([switch]$Links, [string]$Trackers)
 
 $ErrorActionPreference = 'Stop'
 $Dotfiles = $PSScriptRoot
@@ -44,6 +48,30 @@ function Test-Writable($Dir) {
     }
 }
 
+# The trackers you use: -Trackers, else install.conf, else a question (not in CI: there github)
+function Choose-Trackers($Given) {
+    $conf = Join-Path $HOME '.config\dotfiles\install.conf'
+    $known = @('github', 'gitlab', 'redmine', 'jira')
+    if (-not $Given -and (Test-Path $conf)) {
+        $Given = ((Get-Content $conf) -match '^trackers=' | Select-Object -First 1) -replace '^trackers=', ''
+    }
+    if (-not $Given) {
+        if (-not $env:CI -and -not [Console]::IsInputRedirected) {
+            $Given = Read-Host "Where are your tickets and PRs/MRs, for /ticket? ($($known -join ', '), or none; e.g. redmine,gitlab) [github]"
+        }
+        if (-not $Given) { $Given = 'github' }
+    }
+    $list = @()
+    foreach ($t in ($Given -split '[,\s]+' | Where-Object { $_ })) {
+        if ($known -contains $t) { $list += $t }
+        elseif ($t -ne 'none') { Warn "unknown tracker '$t' (known: $($known -join ' '))" }
+    }
+    New-Item -ItemType Directory -Force (Split-Path $conf) | Out-Null
+    $value = if ($list.Count) { $list -join ' ' } else { 'none' }
+    [IO.File]::WriteAllText($conf, "trackers=$value`n")
+    return $list
+}
+
 function Refresh-Path {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
                 [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -64,8 +92,11 @@ function Install-Tools {
         'Microsoft.EdgeWebView2Runtime'   # Tauri; usually already present on Windows 11
         'Python.Python.3.12'      # devtop (Ctrl+a m) and stickers/cut.py
         'jqlang.jq'               # /ticket skill: the Redmine adapter
-        'GLab.GLab'               # GitLab CLI: merge requests from the /ticket skill
     )
+    # The trackers' tools: gh (GitHub issues and PRs), glab (GitLab merge requests); Redmine needs only curl and jq
+    if ($script:TrackerList -contains 'github') { $packages += 'GitHub.cli' }
+    if ($script:TrackerList -contains 'gitlab') { $packages += 'GLab.GLab' }
+    if ($script:TrackerList -contains 'jira') { Warn '/ticket has no Jira adapter yet (claude\skills\ticket\trackers\)' }
     foreach ($id in $packages) {
         winget list --id $id --exact --accept-source-agreements *> $null
         if ($LASTEXITCODE -eq 0) {
@@ -194,6 +225,8 @@ Link 'claude\skills\ticket' (Join-Path $HOME '.claude\skills\ticket') # /ticket:
 Setup-Claude
 
 if (-not $Links) {
+    $script:TrackerList = @(Choose-Trackers $Trackers)
+    Info "trackers: $(if ($TrackerList.Count) { $TrackerList -join ' ' } else { 'none' }) (another choice: .\install.ps1 -Trackers github,redmine)"
     Install-Tools
     Info 'Neovim plugins pinned by lazy-lock.json'
     nvim --headless '+Lazy! restore' +qa

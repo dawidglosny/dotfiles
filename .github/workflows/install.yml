@@ -20,6 +20,8 @@ jobs:
         run: /usr/bin/python3 wezterm/devtop.py --once
       - name: Claude Code hooks and status line are in settings.json
         run: jq -e '.hooks.Stop and .hooks.PostToolUse and .hooks.PermissionRequest and (.statusLine.command | contains("statusline.sh"))' ~/.claude/settings.json
+      - name: Without a terminal the tracker choice is github, remembered, and gh is there
+        run: grep -qx 'trackers=github' ~/.config/dotfiles/install.conf && command -v gh
       - name: The /ticket skill is linked and its helper runs
         run: test -f ~/.claude/skills/ticket/SKILL.md && ~/.claude/skills/ticket/bin/ticket list
       - name: The /ticket Redmine adapter works against a fake API
@@ -56,6 +58,12 @@ jobs:
           $s = Get-Content (Join-Path $HOME '.claude\settings.json') -Raw | ConvertFrom-Json
           if (-not ($s.hooks.Stop -and $s.hooks.PostToolUse -and $s.hooks.PermissionRequest -and $s.statusLine.command -like '*statusline.ps1*')) { exit 1 }
           $s.hooks.Stop[0].hooks[0].command
+      - name: Without a terminal the tracker choice is github and remembered
+        shell: powershell
+        run: |
+          $conf = Get-Content (Join-Path $HOME '.config\dotfiles\install.conf')
+          $conf
+          if ($conf -ne 'trackers=github') { exit 1 }
       - name: The /ticket skill is linked
         shell: powershell
         run: if (-not (Test-Path (Join-Path $HOME '.claude\skills\ticket\SKILL.md'))) { exit 1 }

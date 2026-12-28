@@ -43,7 +43,7 @@ Requires Neovim **0.12+**, tested on 0.12.6. After changing the config, run `:Do
 | `diffview.lua` | diffview.nvim | reviewing all changes (`space g d`) and repo history (`space g H`) like in VS Code: files on the left, side-by-side diff (not developed since 2024, but works with 0.12) |
 | `smart-splits.lua` | smart-splits | `Ctrl+h j k l` between Neovim windows and WezTerm panes |
 | `claude.lua` | claudecode.nvim | connection with Claude Code |
-| `starter.lua` | mini.starter | start screen for a bare `nvim`: date and time, stats (git, Claude Code sessions, plugins and startup time), Harpoon, recent files, actions, a random quote |
+| `starter.lua` | mini.starter | start screen for a bare `nvim`: date and time, stats (git in the background, Claude Code sessions, plugins and startup time), Harpoon, the `/ticket` tickets of the repository that are not done (Enter: their worktree; and the ticket dashboard), recent files (each once; the folder when two have the same name), actions, a random quote |
 | `kickstart.lua` | gitsigns, fidget, mini.surround | git changes next to lines, LSP progress and all notifications as a popup in the top right corner (`:Fidget history`), brackets and quotes around text (borrowed from kickstart.nvim) |
 
 ## LSP and formatting

@@ -243,7 +243,7 @@ Every opened file stays in the background and shows up in the bar at the top (`â
 | `space x` | make the current file executable (`chmod +x`) |
 | `space v p p` | open the config's plugin directory |
 | `space space` | reload (`:source`) the current file |
-| `nvim` (without a file) | start screen: type a few letters or a Harpoon digit, Enter opens |
+| `nvim` (without a file) | start screen: type a few letters or a Harpoon digit, Enter opens; Tickets: the repository's open `/ticket` tickets (Enter: files of its worktree) |
 | `:Fidget history` | earlier notifications (the popups in the top right corner disappear after a few seconds) |
 | `:Hardtime toggle` | turn hints for shorter motions off / on (e.g. "Use D instead of d$") |
 | `:Doctor` | check the whole config |
