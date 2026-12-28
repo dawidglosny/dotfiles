@@ -24,6 +24,8 @@ jobs:
         run: test -f ~/.claude/skills/ticket/SKILL.md && ~/.claude/skills/ticket/bin/ticket list
       - name: The /ticket Redmine adapter works against a fake API
         run: claude/skills/ticket/tests/redmine.sh
+      - name: ticket mine / status / comment on GitHub and Redmine, and from the dashboard
+        run: claude/skills/ticket/tests/mine.sh
       - name: /ticket warns about two tickets changing the same files
         run: claude/skills/ticket/tests/overlap.sh
       - name: The /ticket dashboard serves the tickets, to localhost only

@@ -37,7 +37,8 @@ Read `.claude/ticket.json` in the repository if it exists. Every field is option
   "branch": "feature/{id}-{slug}",
   "test": "npm test",
   "lint": "npm run lint",
-  "commit_ref": "refs #{id}"
+  "commit_ref": "refs #{id}",
+  "statuses": {"review": "Code review", "test": "Do testu"}
 }
 ```
 
@@ -50,6 +51,8 @@ Defaults when a field is missing:
 - `test` / `lint`: from CLAUDE.md, README, package.json, Cargo.toml, Makefile and the like. If none can be found,
   ask the user in the clarify stage.
 - `commit_ref`: `#{id}` for GitHub, `refs #{id}` for Redmine.
+- `statuses`: how `ticket status <id> <status>` names todo, in_progress, review, test and done in the tracker;
+  unmapped ones go as they are (GitHub: labels; `done` closes the issue).
 
 A ticket URL: take the id from it, and the tracker from its form: `github.com/<owner>/<repo>/issues/<n>` is
 `github`, `<host>/issues/<n>` on any other host is `redmine` (with `REDMINE_URL` = `https://<host>` unless it is set).
@@ -176,7 +179,8 @@ Log `ticket event <id> mr url=<url>`.
 
 Tell the user, briefly: the PR/MR link, what to look at first in the review, the open points, and the worktree
 path (they can remove it with `git worktree remove <path>` once the PR/MR is merged). Offer to post the link to
-the ticket as a comment (show the text, post only on a yes).
+the ticket as a comment (show the text, post only on a yes), and to move the ticket to review with
+`ticket status <id> review` (only on a yes; it changes the ticket for everyone).
 
 ## Events
 

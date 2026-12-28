@@ -99,6 +99,22 @@ finding_answer, mr). It is the record to review from, and the source for the Wez
 ~/.claude/skills/ticket/bin/ticket list
 ```
 
+### Your tickets from the terminal
+
+The same commands for every tracker (in a repository; the tracker as `/ticket` picks it):
+
+```bash
+ticket mine                 # the open tickets assigned to you
+ticket status 1234 test     # todo, in_progress, review, test, done, or the tracker's own status name
+ticket comment 1234 note.md # posts the file as a comment
+```
+
+`ticket` is `~/.claude/skills/ticket/bin/ticket`. The statuses map to the tracker in `.claude/ticket.json`:
+`"statuses": {"test": "Do testu", "review": "Code review"}`. Redmine takes the name of a status (any case) and
+reports when its workflow does not allow the change. GitHub has only open and closed: `done` closes, `todo` reopens,
+the others are labels (created when missing; setting one takes the other status labels off). `tests/mine.sh` checks
+this against a fake `gh` and a fake Redmine, and the dashboard's keys in a pseudo-terminal.
+
 ### The dashboard
 
 `Ctrl+a t` in WezTerm (a tab `ticket.dash`, like devtop), or in any terminal:
@@ -109,12 +125,17 @@ finding_answer, mr). It is the record to review from, and the source for the Wez
 
 The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
 
+- **my tickets**: the open tickets assigned to you in the trackers of your repositories (each repository where
+  `/ticket` or `ticket mine` ran, and the one the dashboard started in), with the agent's stage next to those it
+  works on. Fetched in the background every 3 minutes (`u`: now);
 - a board by who has the next move: **needs you** (questions, blocked, or Claude waiting for a permission),
   **building**, **agent review**, **your review** (a draft PR/MR is open);
 - the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
   of its worktree with the files another ticket changes too, and the test runs.
 
-Keys: `j`/`k` move, `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
+Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `s` sets the status in the tracker,
+`c` writes a comment in `$EDITOR`, `g` starts `/ticket <id>` in a new WezTerm tab in the repository. `s` and `c` show
+what they will send and post only after `y`. `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
 `less`, `o` opens the ticket and `p` the PR/MR in the browser, `f` the next repository, `a` shows merged tickets
 (done, worktree removed), `w` the web version, `q` quits. It refreshes itself every 2 seconds.
 

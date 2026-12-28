@@ -5,6 +5,10 @@
 #   ticket start <tracker> <id>            fetch the ticket, save it and log "start"; prints the ticket JSON
 #   ticket event <id> <type> [key=value]…  append an event; type "stage" with name=<stage> also sets the stage
 #   ticket comment <id> <file>             post a comment to the ticket (the skill asks you first)
+#   ticket mine [--json]                   open tickets assigned to you in this repository's tracker
+#   ticket status <id> <status>            set the ticket's status in the tracker: todo, in_progress, review, test,
+#                                          done, or the tracker's own name; "statuses" in .claude/ticket.json maps
+#                                          them, e.g. {"test": "Do testu"} (Redmine) or {"review": "needs review"}
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
@@ -23,7 +27,9 @@
 # printed, so the agent that ran the command learns about it too. For the WezTerm tab the ticket, its stage and
 # its overlaps are written to ~/.cache/wezterm-claude/<pane>.ticket (see wezterm/attention.lua).
 #
-# Trackers: trackers/<name>.sh next to bin/, with "get <id>" (prints normalized JSON) and "comment <id> <file>".
+# Trackers: trackers/<name>.sh next to bin/, with "get <id>" (prints normalized JSON), "comment <id> <file>", "mine"
+# (JSON lines) and "status <id> <status>". The tracker of a repository: "tracker" in .claude/ticket.json, else github
+# when origin is on github.com.
 
 set -eu
 
@@ -41,6 +47,65 @@ repo_name() {
     */.git) basename "$(dirname "$common")" ;;
     *) basename "$common" .git ;;
   esac
+}
+
+# The main worktree of the repository (where .claude/ticket.json lives), the same from every worktree
+repo_root() {
+  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || die "not in a git repository"
+  case "$common" in
+    */.git) dirname "$common" ;;
+    *) git rev-parse --show-toplevel ;;
+  esac
+}
+
+# A string from .claude/ticket.json: config_string <key> [<object>] ("key": "value", inside "object": {…} if given)
+config_string() {
+  f="$(repo_root)/.claude/ticket.json"
+  [ -f "$f" ] || return 0
+  awk -v key="$1" -v obj="${2:-}" 'BEGIN { RS = "\001" } {
+    s = $0
+    if (obj != "") { i = index(s, "\"" obj "\""); if (!i) exit; s = substr(s, i); s = substr(s, 1, index(s, "}")) }
+    if (match(s, "\"" key "\"[ \t\r\n]*:[ \t\r\n]*\"[^\"]*\"")) {
+      v = substr(s, RSTART, RLENGTH); sub(/^[^:]*:[ \t\r\n]*"/, "", v); sub(/"$/, "", v); print v
+    }
+  }' "$f"
+}
+
+# The values of "statuses" in .claude/ticket.json, one a line
+config_status_values() {
+  f="$(repo_root)/.claude/ticket.json"
+  [ -f "$f" ] || return 0
+  awk 'BEGIN { RS = "\001" } {
+    i = index($0, "\"statuses\""); if (!i) exit
+    s = substr($0, i); s = substr(s, index(s, "{") + 1); s = substr(s, 1, index(s, "}") - 1)
+    while (match(s, ":[ \t\r\n]*\"[^\"]*\"")) {
+      v = substr(s, RSTART, RLENGTH); sub(/^:[ \t\r\n]*"/, "", v); sub(/"$/, "", v); print v
+      s = substr(s, RSTART + RLENGTH)
+    }
+  }' "$f"
+}
+
+# The tracker of this repository
+repo_tracker() {
+  t="$(config_string tracker)"
+  if [ -z "$t" ]; then
+    case "$(git remote get-url origin 2>/dev/null || true)" in *github.com[:/]*) t=github ;; esac
+  fi
+  [ -n "$t" ] || die "no tracker for this repository: set \"tracker\" in .claude/ticket.json (adapters: $(ls "$here/trackers" | sed 's/\.sh$//' | tr '\n' ' '))"
+  printf '%s' "$t"
+}
+
+# Runs a tracker adapter with the repository's config file, so it finds it from a worktree too
+run_adapter() {
+  script="$(adapter "$1")"
+  shift
+  TICKET_CONFIG="$(repo_root)/.claude/ticket.json" sh "$script" "$@"
+}
+
+# Remembers where the repository is, so the dashboard can ask its tracker for your tickets
+remember_root() {
+  mkdir -p "$state_root/$(repo_name)"
+  repo_root > "$state_root/$(repo_name)/root"
 }
 
 ticket_dir() {
@@ -184,10 +249,11 @@ case "$cmd" in
   start)
     [ $# -eq 2 ] || die "usage: ticket start <tracker> <id>"
     tracker="$1" id="$2"
-    script="$(adapter "$tracker")"
+    adapter "$tracker" >/dev/null
     dir="$(ticket_dir "$id")"
     mkdir -p "$dir"
-    sh "$script" get "$id" > "$dir/ticket.json.tmp" || { rm -f "$dir/ticket.json.tmp"; die "could not fetch ticket $id from $tracker"; }
+    remember_root
+    run_adapter "$tracker" get "$id" > "$dir/ticket.json.tmp" || { rm -f "$dir/ticket.json.tmp"; die "could not fetch ticket $id from $tracker"; }
     mv -f "$dir/ticket.json.tmp" "$dir/ticket.json"
     printf '%s\n' "$tracker" > "$dir/tracker"
     log_event "$dir" "$id" start tracker="$tracker" \
@@ -225,10 +291,39 @@ case "$cmd" in
     ;;
   comment)
     [ $# -eq 2 ] || die "usage: ticket comment <id> <file>"
+    [ -f "$2" ] || die "no such file: $2"
     dir="$(ticket_dir "$1")"
-    [ -f "$dir/tracker" ] || die "ticket $1 was not started"
-    sh "$(adapter "$(cat "$dir/tracker")")" comment "$1" "$2"
-    log_event "$dir" "$1" comment file="$2"
+    if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
+    run_adapter "$tracker" comment "$1" "$2"
+    if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" comment file="$2"; fi
+    ;;
+  mine)
+    tracker="$(repo_tracker)"
+    remember_root
+    if [ "${1:-}" = --json ]; then
+      run_adapter "$tracker" mine
+    else
+      list="$(run_adapter "$tracker" mine)"
+      [ -n "$list" ] || { echo "ticket: no open tickets assigned to you ($tracker)"; exit 0; }
+      printf '%s\n' "$list" | while IFS= read -r line; do
+        printf '#%-8s %-16s %s\n' "$(printf '%s' "$line" | json_field - id)" \
+          "$(printf '%s' "$line" | json_field - status | json_unescape)" "$(printf '%s' "$line" | json_field - title | json_unescape)"
+      done
+    fi
+    ;;
+  status)
+    [ $# -eq 2 ] || die "usage: ticket status <id> <status>"
+    case "$2" in *'"'* | *'\'*) die "invalid status: $2" ;; esac
+    dir="$(ticket_dir "$1")"
+    if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
+    target="$(config_string "$2" statuses)"
+    [ -n "$target" ] || target="$(printf '%s' "$2" | sed 's/_/ /g')"
+    # The labels that mean a status on GitHub, so setting one takes the others off
+    TICKET_STATUS_LABELS="$(config_status_values; printf 'in progress\nreview\ntest\n')"
+    export TICKET_STATUS_LABELS
+    run_adapter "$tracker" status "$1" "$target"
+    if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" status name="$target"; fi
+    printf 'ticket: #%s -> %s\n' "$1" "$target"
     ;;
   show)
     [ $# -eq 1 ] || die "usage: ticket show <id>"
@@ -263,7 +358,7 @@ case "$cmd" in
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

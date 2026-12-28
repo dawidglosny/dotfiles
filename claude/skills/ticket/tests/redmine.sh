@@ -22,6 +22,17 @@ printf 'Pytanie: "średnik"?\nDruga linia' > "$tmp/note.txt"
 sh "$adapter" comment 1234 "$tmp/note.txt" || fail "comment"
 jq -e '.issue.notes == "Pytanie: \"średnik\"?\nDruga linia"' "$tmp/put.json" >/dev/null || fail "comment body: $(cat "$tmp/put.json")"
 
+mine="$(sh "$adapter" mine)"
+[ "$(printf '%s\n' "$mine" | wc -l | tr -d ' ')" = 2 ] || fail "mine: $mine"
+printf '%s\n' "$mine" | head -n 1 | jq -e '.id == "1234" and .status == "New" and .url == "http://127.0.0.1:'$port'/issues/1234"' >/dev/null || fail "mine fields: $mine"
+
+sh "$adapter" status 1234 "do testu" || fail "status by name, any case"
+jq -e '.issue.status_id == 3' "$tmp/put.json" >/dev/null || fail "status body: $(cat "$tmp/put.json")"
+sh "$adapter" get 1234 | jq -e '.status == "Do testu"' >/dev/null || fail "status not changed"
+sh "$adapter" status 1234 Odrzucony 2>/dev/null && fail "a status the workflow skips should fail"
+err="$(sh "$adapter" status 1234 Nieznany 2>&1)" && fail "an unknown status should fail"
+printf '%s' "$err" | grep -q 'there are: New, W toku, Do testu' || fail "unknown status message: $err"
+
 REDMINE_API_KEY=wrong sh "$adapter" get 1234 2>/dev/null && fail "a wrong key should fail"
 sh "$adapter" get 99 2>/dev/null && fail "a missing issue should fail"
 sh "$adapter" get abc 2>/dev/null && fail "a non-numeric id should fail"

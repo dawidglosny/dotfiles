@@ -191,6 +191,29 @@ def load_ticket(repo, tdir, now):
     }
 
 
+def repo_roots(root):
+    """Where each repository is: the "root" file that `ticket start` / `ticket mine` write, else the main worktree
+    of a ticket's worktree that still exists. The terminal dashboard asks these repositories' trackers for your
+    tickets."""
+    roots = {}
+    if not root.is_dir():
+        return roots
+    for repo_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+        path = read_text(repo_dir / "root").strip()
+        if not (path and Path(path).is_dir()):
+            path = ""
+            for events in repo_dir.glob("*/events.jsonl"):
+                worktrees = [e.get("path") for e in read_events(events) if e.get("type") == "branch" and e.get("path")]
+                if worktrees and Path(worktrees[-1]).is_dir():
+                    common = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=worktrees[-1])
+                    if common and common.strip().endswith("/.git"):
+                        path = str(Path(common.strip()).parent)
+                        break
+        if path:
+            roots[repo_dir.name] = path
+    return roots
+
+
 def snapshot():
     now = time.time()
     tickets = []
@@ -206,7 +229,7 @@ def snapshot():
                 if ticket:
                     tickets.append(ticket)
     tickets.sort(key=lambda t: t["updated"] or 0, reverse=True)
-    return {"now": now, "root": str(root), "stages": STAGES, "tickets": tickets}
+    return {"now": now, "root": str(root), "stages": STAGES, "tickets": tickets, "roots": repo_roots(root)}
 
 
 class Handler(BaseHTTPRequestHandler):

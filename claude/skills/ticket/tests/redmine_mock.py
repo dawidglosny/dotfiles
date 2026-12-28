@@ -1,4 +1,6 @@
-"""A fake Redmine REST API for tests/redmine.sh: GET /issues/1234.json and PUT (saves the body to argv[2])."""
+"""A fake Redmine REST API for tests/redmine.sh: GET /issues/1234.json, /issues.json (mine), /issue_statuses.json
+and PUT (saves the body to argv[2]; a status_id changes the status, except 6, which the "workflow" skips silently
+like Redmine does)."""
 import json, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 KEY = "test-key-123"
@@ -10,22 +12,37 @@ ISSUE = {"issue": {"id": 1234, "project": {"id": 1, "name": "Shop"}, "tracker": 
     {"id": 1, "user": {"id": 5, "name": "Anna Nowak"}, "notes": "Separator: średnik", "created_on": "2026-12-21T09:00:00Z", "private_notes": False, "details": []},
     {"id": 2, "user": {"id": 6, "name": "Jan Kowalski"}, "notes": "", "created_on": "2026-12-21T09:05:00Z", "private_notes": False, "details": [{"property": "attr", "name": "status_id", "old_value": "1", "new_value": "2"}]},
     {"id": 3, "user": {"id": 6, "name": "Jan Kowalski"}, "notes": "Tajne: budżet 5k", "created_on": "2026-12-21T09:10:00Z", "private_notes": True, "details": []}]}}
+STATUSES = [{"id": 1, "name": "New"}, {"id": 2, "name": "W toku"}, {"id": 3, "name": "Do testu"},
+            {"id": 5, "name": "Zamknięty"}, {"id": 6, "name": "Odrzucony"}]
+MINE = {"issues": [
+    {"id": 1234, "subject": ISSUE["issue"]["subject"], "status": {"id": 1, "name": "New"}, "updated_on": "2026-12-27T10:00:00Z"},
+    {"id": 1260, "subject": "Błąd logowania", "status": {"id": 2, "name": "W toku"}, "updated_on": "2026-12-26T10:00:00Z"}],
+    "total_count": 2}
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def ok(self):
         if self.headers.get("X-Redmine-API-Key") != KEY:
             self.send_response(401); self.end_headers(); return False
         return True
+    def json(self, data):
+        body = json.dumps(data).encode(); self.send_response(200)
+        self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         if not self.ok(): return
         if self.path.startswith("/issues/1234.json"):
-            body = json.dumps(ISSUE).encode(); self.send_response(200)
-            self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
+            self.json(ISSUE)
+        elif self.path.startswith("/issues.json?") and "assigned_to_id=me" in self.path and "status_id=open" in self.path:
+            self.json(MINE)
+        elif self.path == "/issue_statuses.json":
+            self.json({"issue_statuses": STATUSES})
         else:
             self.send_response(404); self.end_headers()
     def do_PUT(self):
         if not self.ok(): return
         data = self.rfile.read(int(self.headers["Content-Length"]))
         open(sys.argv[2], "wb").write(data)
+        sid = json.loads(data)["issue"].get("status_id")
+        if sid and sid != 6:
+            ISSUE["issue"]["status"] = next(s for s in STATUSES if s["id"] == sid)
         self.send_response(204); self.end_headers()
 HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

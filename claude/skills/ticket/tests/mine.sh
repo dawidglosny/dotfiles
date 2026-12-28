@@ -1,0 +1,134 @@
+#!/bin/sh
+# Tests `ticket mine`, `ticket status` and `ticket comment` without a started ticket, on a GitHub repository (a fake
+# gh that logs its arguments) and a Redmine one (redmine_mock.py), the "statuses" mapping in .claude/ticket.json, a
+# worktree finding the main checkout's config, and the "my tickets" panel of the terminal dashboard.
+set -eu
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+tmp="$(mktemp -d)"
+port=8766
+pid=""
+cleanup() {
+  [ -n "$pid" ] && { kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null || true; }
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+fail() { printf 'mine test: FAIL %s\n' "$*" >&2; exit 1; }
+ticket="$here/bin/ticket"
+export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home"
+unset WEZTERM_PANE REDMINE_URL REDMINE_API_KEY || true
+
+# A fake gh: logs every call to gh.log, answers the list and the labels of issue 5
+mkdir -p "$tmp/bin" "$HOME"
+cat > "$tmp/bin/gh" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$GH_LOG"
+case "$1 $2" in
+  "issue list") printf '%s\n' '{"id":"5","title":"Dark \"mode\"","url":"https://github.com/me/site/issues/5","status":"test","updated":"2026-12-27T10:00:00Z"}' \
+    '{"id":"7","title":"Footer","url":"https://github.com/me/site/issues/7","status":"open","updated":"2026-12-26T10:00:00Z"}' ;;
+  "issue view") printf 'test\nbug\n' ;;
+esac
+EOF
+chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH" GH_LOG="$tmp/gh.log"
+
+# site: on GitHub, "review" mapped to the label "needs review"
+git init -q -b main "$tmp/site"
+git -C "$tmp/site" remote add origin git@github.com:me/site.git
+mkdir -p "$tmp/site/.claude"
+printf '{\n  "tracker": "github",\n  "statuses": {\n    "review": "needs review",\n    "test": "test"\n  }\n}\n' \
+  > "$tmp/site/.claude/ticket.json"
+git -C "$tmp/site" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
+git -C "$tmp/site" worktree add -q -b ticket/5-dark "$tmp/site/.claude/worktrees/ticket-5"
+
+cd "$tmp/site"
+out="$("$ticket" mine)"
+printf '%s\n' "$out" | grep -q '^#5        test             Dark "mode"$' || fail "mine table: $out"
+[ "$(cat "$XDG_STATE_HOME/claude-ticket/site/root")" = "$(cd "$tmp/site" && pwd -P)" ] || fail "mine should remember the repository"
+
+: > "$GH_LOG"
+cd "$tmp/site/.claude/worktrees/ticket-5" # from the worktree: the config of the main checkout
+"$ticket" status 5 review > /dev/null || fail "status review"
+grep -qx 'issue edit 5 --remove-label test --add-label needs review' "$GH_LOG" || fail "review should swap the labels: $(cat "$GH_LOG")"
+: > "$GH_LOG"
+"$ticket" status 5 done > /dev/null
+grep -qx 'issue close 5' "$GH_LOG" || fail "done should close: $(cat "$GH_LOG")"
+: > "$GH_LOG"
+"$ticket" status 5 todo > /dev/null
+grep -qx 'issue edit 5 --remove-label test' "$GH_LOG" || fail "todo should take the status labels off: $(cat "$GH_LOG")"
+"$ticket" status 5 'a"b' 2>/dev/null && fail "a status with a quote should be refused"
+printf 'Ready for a look\n' > "$tmp/note.md"
+"$ticket" comment 5 "$tmp/note.md" || fail "comment without a started ticket"
+grep -q "^issue comment 5 --body-file $tmp/note.md" "$GH_LOG" || fail "comment: $(cat "$GH_LOG")"
+
+# shop: on Redmine, "test" mapped to "Do testu"
+python3 -I "$here/tests/redmine_mock.py" "$port" "$tmp/put.json" &
+pid=$!
+sleep 1
+git init -q -b main "$tmp/shop"
+mkdir -p "$tmp/shop/.claude"
+printf '{"tracker": "redmine", "redmine_url": "http://127.0.0.1:%s", "statuses": {"test": "Do testu"}}\n' "$port" \
+  > "$tmp/shop/.claude/ticket.json"
+cd "$tmp/shop"
+export REDMINE_API_KEY=test-key-123
+"$ticket" mine | grep -q '^#1260     W toku           Błąd logowania$' || fail "redmine mine: $("$ticket" mine 2>&1)"
+"$ticket" status 1234 test | grep -q 'ticket: #1234 -> Do testu' || fail "redmine status"
+jq -e '.issue.status_id == 3' "$tmp/put.json" > /dev/null || fail "redmine status body: $(cat "$tmp/put.json")"
+
+# A started ticket logs the status change
+mkdir -p "$XDG_STATE_HOME/claude-ticket/shop/1234"
+printf '{"ts":"2026-12-27T10:00:00Z","repo":"shop","ticket":"1234","type":"start","tracker":"redmine"}\n' \
+  > "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl"
+printf 'redmine\n' > "$XDG_STATE_HOME/claude-ticket/shop/1234/tracker"
+printf 'implement\n' > "$XDG_STATE_HOME/claude-ticket/shop/1234/stage"
+"$ticket" status 1234 in_progress 2>/dev/null && fail "in_progress has no Redmine status here, it should fail"
+"$ticket" status 1234 "w toku" > /dev/null || fail "status by the tracker's own name"
+tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl" | grep -q '"type":"status","name":"w toku"' \
+  || fail "status event: $(tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl")"
+
+# The dashboard: my tickets from both repositories, the agent's stage next to #1234
+cd "$tmp"
+frame="$(python3 "$here/dash/tui.py" --once 140x30 --focus mine)"
+for want in '[0] my tickets (4)' '> #1234' '#5      test' 'Dark "mode"  site' 'Błąd logowania  shop' '· agent: implement' \
+  ' TICKETS '; do
+  printf '%s\n' "$frame" | grep -qF -- "$want" || fail "dashboard has no '$want':
+$frame"
+done
+# In a pseudo-terminal: Tab to my tickets, s, "test", Enter, y, Enter sets the status in Redmine
+# then c writes a comment in $EDITOR (here a script) and y posts it
+cd "$tmp/shop"
+EDITOR="sh -c 'printf \"Gotowe do testu\" > \"\$1\"' editor" TERM=xterm-256color python3 - "$here/dash/tui.py" <<'PY' || fail "status from the dashboard (see above)"
+import fcntl, os, pty, re, select, struct, sys, termios, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.executable, [sys.executable, sys.argv[1]])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 140, 0, 0))
+out = b""
+def read(seconds):
+    global out
+    end = time.time() + seconds
+    while time.time() < end:
+        if select.select([fd], [], [], 0.1)[0]:
+            try:
+                out += os.read(fd, 65536)
+            except OSError:
+                return
+read(3)
+for keys in (b"\t", b"s", "test".encode(), b"\r", b"y", b"\r"):
+    os.write(fd, keys)
+    read(0.5)
+read(1.5)
+os.write(fd, b"c")
+read(1.5)
+os.write(fd, b"y\r")
+read(2)
+os.write(fd, b"q")
+read(1)
+_, status = os.waitpid(pid, 0)
+text = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][0-9A-Za-z]|\x1b[=>]", b"", out).decode("utf-8", "replace")
+missing = [w for w in ("TICKETS", "status of #1234", "in the tracker? y/N", "#1234 -> Do testu",
+                                   "Gotowe do testu", "comment posted to #1234") if w not in text]
+assert not missing and status == 0, (missing, status)
+PY
+jq -e '.issue.notes == "Gotowe do testu"' "$tmp/put.json" > /dev/null || fail "the dashboard did not post the comment: $(cat "$tmp/put.json")"
+echo "ticket mine/status: ok"

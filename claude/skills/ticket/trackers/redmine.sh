@@ -6,9 +6,13 @@
 #                                   {"id","title","url","status","author","labels":[],"body","comments":[{"author","date","body"}]}
 #                                     plus "attachments":[{"name","url"}] (downloading one needs the API key too)
 #   redmine.sh comment <id> <file>  adds the file as a note (comment) to the issue
+#   redmine.sh mine                 open issues assigned to you, one JSON object a line: {"id","title","url","status","updated"}
+#   redmine.sh status <id> <status> sets the status, by its name (any case, e.g. "Do testu") or its number. Redmine
+#                                   skips a change the workflow does not allow without an error, so it is read back
 #
 # Configuration:
-#   REDMINE_URL       the address, e.g. https://redmine.example.com (or "redmine_url" in .claude/ticket.json)
+#   REDMINE_URL       the address, e.g. https://redmine.example.com (or "redmine_url" in .claude/ticket.json;
+#                     the ticket script passes that file as TICKET_CONFIG, so it is found from a worktree too)
 #   REDMINE_API_KEY   your API key: My account -> API access key (Show). The REST API must be enabled by an admin
 #                     (Administration -> Settings -> API). On macOS the key can live in the Keychain instead:
 #                       security add-generic-password -a "$USER" -s claude-ticket-redmine -w
@@ -21,8 +25,9 @@ command -v curl >/dev/null || die "curl is missing"
 command -v jq >/dev/null || die "jq is missing (macOS: brew install jq, Windows: winget install jqlang.jq)"
 
 url="${REDMINE_URL:-}"
-if [ -z "$url" ] && [ -f .claude/ticket.json ]; then
-  url="$(jq -r '.redmine_url // empty' .claude/ticket.json)"
+config="${TICKET_CONFIG:-.claude/ticket.json}"
+if [ -z "$url" ] && [ -f "$config" ]; then
+  url="$(jq -r '.redmine_url // empty' "$config")"
 fi
 [ -n "$url" ] || die "set REDMINE_URL (e.g. export REDMINE_URL=https://redmine.example.com) or redmine_url in .claude/ticket.json"
 url="${url%/}"
@@ -33,7 +38,7 @@ if [ -z "$key" ] && command -v security >/dev/null; then
 fi
 [ -n "$key" ] || die "no API key: set REDMINE_API_KEY, or on macOS: security add-generic-password -a \"\$USER\" -s claude-ticket-redmine -w"
 
-case "${2:-}" in '' | *[!0-9]*) die "the issue id must be a number, got: ${2:-}" ;; esac
+[ "${1:-}" = mine ] || case "${2:-}" in '' | *[!0-9]*) die "the issue id must be a number, got: ${2:-}" ;; esac
 
 # The key goes in a header (never in the URL, where it would land in logs); -f fails on HTTP errors
 api() {
@@ -62,7 +67,26 @@ case "${1:-}" in
       | api -X PUT --data-binary @- "$url/issues/$2.json" >/dev/null \
       || die "could not add the note to issue $2"
     ;;
+  mine)
+    response="$(api --retry 3 --retry-delay 5 "$url/issues.json?assigned_to_id=me&status_id=open&sort=updated_on:desc&limit=100")" \
+      || die "could not list your issues from $url"
+    printf '%s' "$response" | jq -c --arg url "$url" '.issues[] | {
+      id: (.id | tostring), title: .subject, url: "\($url)/issues/\(.id)", status: (.status.name // ""), updated: .updated_on
+    }'
+    ;;
+  status)
+    [ -n "${3:-}" ] || die "usage: redmine.sh status <id> <status>"
+    statuses="$(api "$url/issue_statuses.json")" || die "could not read the statuses from $url"
+    sid="$(printf '%s' "$statuses" | jq -r --arg s "$3" '.issue_statuses[]
+      | select((.id | tostring) == $s or (.name | ascii_downcase) == ($s | ascii_downcase)) | .id' | head -n 1)"
+    [ -n "$sid" ] || die "no status \"$3\" in Redmine; there are: $(printf '%s' "$statuses" | jq -r '[.issue_statuses[].name] | join(", ")')"
+    jq -n --argjson sid "$sid" '{issue: {status_id: $sid}}' \
+      | api -X PUT --data-binary @- "$url/issues/$2.json" >/dev/null \
+      || die "Redmine refused to change the status of issue $2"
+    now="$(api "$url/issues/$2.json" | jq -r '.issue.status.id')" || die "could not read issue $2 back"
+    [ "$now" = "$sid" ] || die "Redmine kept the old status of issue $2: the workflow does not allow \"$3\" from it for you"
+    ;;
   *)
-    die "usage: redmine.sh get <id> | comment <id> <file>"
+    die "usage: redmine.sh get <id> | comment <id> <file> | mine | status <id> <status>"
     ;;
 esac
