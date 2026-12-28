@@ -17,7 +17,8 @@
 #   REDMINE_API_KEY   your API key: My account -> API access key (Show). The REST API must be enabled by an admin
 #                     (Administration -> Settings -> API). On macOS the key can live in the Keychain instead:
 #                       security add-generic-password -a "$USER" -s claude-ticket-redmine -w
-#                     (it asks for the key, so it does not end up in the shell history)
+#                     (it asks for the key, so it does not end up in the shell history). Without that entry the
+#                     key of erl is used (Keychain: service pl.erl.tracker, account redmine-api-key)
 #   REDMINE_CURL_OPTS extra curl options, e.g. "--cacert /path/to/company-ca.pem" for a company certificate
 set -eu
 
@@ -36,6 +37,8 @@ url="${url%/}"
 key="${REDMINE_API_KEY:-}"
 if [ -z "$key" ] && command -v security >/dev/null; then
   key="$(security find-generic-password -s claude-ticket-redmine -w 2>/dev/null || true)"
+  # the key erl (Easy Redmine time logging) keeps, so it is not stored twice
+  [ -n "$key" ] || key="$(security find-generic-password -s pl.erl.tracker -a redmine-api-key -w 2>/dev/null || true)"
 fi
 [ -n "$key" ] || die "no API key: set REDMINE_API_KEY, or on macOS: security add-generic-password -a \"\$USER\" -s claude-ticket-redmine -w"
 

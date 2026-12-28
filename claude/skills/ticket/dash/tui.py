@@ -665,7 +665,8 @@ def ui(screen, args):
     mine = Mine()
     snap, fetched = None, 0.0
     while True:
-        if time.monotonic() - fetched >= REFRESH:
+        # snap is None: the first pass. monotonic() can start near 0 (macOS, Python 3.9), so the clock alone is not enough
+        if snap is None or time.monotonic() - fetched >= REFRESH:
             snap, fetched = snapshot(), time.monotonic()
         if not mine.loading and (mine.fetched is None or time.time() - mine.fetched >= MINE_REFRESH):
             mine.refresh(all_roots(snap))
