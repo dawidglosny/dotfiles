@@ -339,4 +339,44 @@ jq -e '.issue.assigned_to_id == "40"' "$tmp/put.json" > /dev/null || fail "the d
 grep -qx 'Testy zostały' "$XDG_STATE_HOME/claude-ticket/shop/1234/handoff.md" || fail "g should leave a note for the agent"
 # (curses redraws only the cells that change, so the new assignee is checked in a frame of its own)
 python3 "$here/dash/tui.py" --once 120x34 --ticket 1234 | grep -qF 'assignee Frontend' || fail "the assignee after A"
+# ticket sandbox: what /ticket needs in the sandbox settings, added only after y typed in a terminal; the other
+# settings and entries stay, a backup is made, a second run adds nothing; without a terminal (an agent) it refuses
+printf '{"hooks": {"Stop": []}, "sandbox": {"excludedCommands": ["docker *"]}}\n' > "$tmp/settings.json"
+python3 - "$ticket" "$tmp/settings.json" <<'PY' || fail "ticket sandbox (see above)"
+import json, os, pty, subprocess, sys, time
+ticket, path = sys.argv[1:]
+def run(answer):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("sh", ["sh", ticket, "sandbox", "--settings", path])
+    out, sent = b"", False
+    while True:
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        out += chunk
+        if not sent and b"y/N" in out:
+            os.write(fd, answer.encode() + b"\n"); sent = True
+    os.waitpid(pid, 0)
+    return out.decode()
+said = run("n")
+assert "glab *" in said and "nothing changed" in said, said
+assert json.load(open(path))["sandbox"] == {"excludedCommands": ["docker *"]}
+said = run("y")
+s = json.load(open(path))
+home = os.path.expanduser("~")
+assert s["hooks"] == {"Stop": []}, s
+assert s["sandbox"]["excludedCommands"] == ["docker *", "~/.claude/skills/ticket/bin/ticket *",
+    f"{home}/.claude/skills/ticket/bin/ticket *", "git push *", "glab *", "gh *"], s
+assert s["sandbox"]["filesystem"]["allowWrite"] == ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"], s
+assert [f for f in os.listdir(os.path.dirname(path)) if f.startswith("settings.json.bak-")], "no backup"
+assert "has all of it already" in run("y")
+os.remove(path)
+p = subprocess.run(["sh", ticket, "sandbox", "--settings", path], capture_output=True, text=True,
+                   start_new_session=True, stdin=subprocess.DEVNULL)
+assert p.returncode != 0 and "no terminal" in p.stderr and not os.path.exists(path), (p.returncode, p.stderr)
+PY
 echo "ticket mine/status: ok"

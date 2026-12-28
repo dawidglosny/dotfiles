@@ -130,16 +130,27 @@ Host *
 
 When Claude Code runs Bash in its sandbox, `/ticket` cannot write its event log (the dashboard shows nothing, or
 only `intake`), read the Redmine key from the Keychain, push over SSH or open the MR. Let only those through, in
-`~/.claude/settings.json` (the commands in `excludedCommands` run outside the sandbox and still ask as usual):
+your own terminal:
+
+```bash
+~/.claude/skills/ticket/bin/ticket sandbox
+```
+
+It shows what it adds to `~/.claude/settings.json` and asks y/N (an agent cannot answer for you); entries already
+there stay, and it makes a backup. It adds:
 
 ```json
 {
   "sandbox": {
     "filesystem": {"allowWrite": ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"]},
-    "excludedCommands": ["~/.claude/skills/ticket/bin/ticket *", "git push *", "glab *", "gh *"]
+    "excludedCommands": ["~/.claude/skills/ticket/bin/ticket *", "/Users/<you>/.claude/skills/ticket/bin/ticket *",
+                         "git push *", "glab *", "gh *"]
   }
 }
 ```
+
+The commands in `excludedCommands` run outside the sandbox and still ask as your permission rules say. Then start a
+new Claude Code session.
 
 `glab` and `gh` also need to be out of the sandbox for TLS: inside it they fail with `x509: OSStatus -26276`.
 A command leaves the sandbox only when every part of it matches, so `cd x && git push` stays inside; the skill

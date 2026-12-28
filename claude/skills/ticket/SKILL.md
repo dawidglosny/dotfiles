@@ -25,8 +25,8 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
   minimal. Never edit the other ticket's worktree.
 - Do every step yourself (worktree, commit, push, the draft MR, `ticket` commands); try it before saying it cannot
   be done. When the Bash sandbox blocks one, retrying it outside the sandbox is the user's call: tell them what
-  failed and which entry of `sandbox` in their Claude Code settings would allow it (the dotfiles' `claude/README.md`,
-  "Sandbox", lists them), and give them the command for that step only, then go on.
+  failed and that `ticket sandbox`, run by them in their own terminal, adds what /ticket needs to their Claude Code
+  settings (never run it yourself: it asks them), and give them the command for that step only, then go on.
 - If you are stuck (tests you cannot fix, missing access, a contradiction in the ticket): log
   `ticket event <id> stage name=blocked reason="..."`, tell the user what you need, and stop.
 

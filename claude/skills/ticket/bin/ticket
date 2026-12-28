@@ -29,6 +29,8 @@
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
 #   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets
+#   ticket sandbox                         add what /ticket needs to Claude Code's sandbox settings, after y in
+#                                          the terminal (the state directory, ticket, git push, gh, glab)
 #   ticket dash [--web [--port N]]         the dashboard of all tickets, in the terminal (dash/tui.py) or the browser
 #
 # State: ${XDG_STATE_HOME:-~/.local/state}/claude-ticket/<repo>/<id>/
@@ -207,7 +209,8 @@ refresh_overlaps() {
   current="${1:-}"
   root="$state_root/$(repo_name)"
   [ -d "$root" ] || return 0
-  changes="$(mktemp)"
+  changes="$root/.changes.$$" # in the state directory, not mktemp: a sandbox may allow only this directory
+  : > "$changes"
   for d in "$root"/*/; do
     d="${d%/}"
     [ -f "$d/events.jsonl" ] || continue
@@ -478,6 +481,12 @@ case "$cmd" in
       printf '%-10s %-10s %s\n' "$id" "$(cat "$d/stage")" "$title"
     done
     ;;
+  sandbox)
+    # Never by the agent: it asks the user in the terminal (lib/sandbox.py)
+    py="$(find_python)"
+    [ -n "$py" ] || die "ticket sandbox needs Python 3"
+    "$py" "$here/lib/sandbox.py" "$@"
+    ;;
   dash)
     py="$(find_python)"
     [ -n "$py" ] || die "the dashboard needs Python 3.8 or later"
@@ -488,7 +497,7 @@ case "$cmd" in
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac
