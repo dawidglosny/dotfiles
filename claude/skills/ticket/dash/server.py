@@ -161,7 +161,10 @@ def load_ticket(repo, tdir, now):
     column = COLUMN.get(stage, "building")
     if agent == "waiting":
         column = "you"  # the agent asks something or waits for a permission
-    archived = stage == "done" and not is_open  # merged: the worktree was removed
+    # Off the board: done and its worktree removed (merged), or closed with x on the dashboard after its last stage
+    last_stage = max((i for i, e in enumerate(events) if e.get("type") in ("stage", "start")), default=-1)
+    closed = any(e.get("type") == "closed" for e in events[last_stage + 1:])
+    archived = stage == "done" and (not is_open or closed)
 
     return {
         "key": f"{repo}/{tdir.name}",

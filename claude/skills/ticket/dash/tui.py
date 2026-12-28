@@ -1336,9 +1336,9 @@ def keep_reason(worktree, base):
 
 
 def close_run(t, root, confirm):
-    """x: the run is over (merged, abandoned, or stuck where the agent could not log): stage done, logged from here,
-    then the worktree removed if that loses nothing; the board archives it then. The tracker is not touched.
-    confirm(question) -> bool."""
+    """x: the run is over (merged, waiting for its MR's review, dropped, or stuck where the agent could not log): it
+    is marked done and closed from here, so the board files it under merged (a); then its worktree is removed after
+    a second y, only if that loses nothing. The tracker is not touched. confirm(question) -> bool."""
     if not t:
         return "no run picked"
     if not root:
@@ -1346,11 +1346,18 @@ def close_run(t, root, confirm):
     tid = t["id"]
     if t["stage"] != "done":
         busy = f"an agent is on it ({t['agent']}); " if t["agent"] in ("working", "waiting") else ""
-        if not confirm(f"close the run of #{tid} ({t['repo']}, {t['stage']})? {busy}the tracker stays as it is. y/N "):
-            return "close cancelled"
+        question = f"close the run of #{tid} ({t['repo']}, {t['stage']})? {busy}the tracker stays as it is. y/N "
+    else:
+        question = f"take #{tid} off the board? (its run is done; the tracker stays as it is) y/N "
+    if not confirm(question):
+        return "close cancelled"
+    if t["stage"] != "done":
         ok, line = run_ticket(root, "event", tid, "stage", "name=done", "by=dashboard")
         if not ok:
             return f"✗ {line}"
+    ok, line = run_ticket(root, "event", tid, "closed", "by=dashboard")
+    if not ok:
+        return f"✗ {line}"
     wt = t["worktree"]
     if not wt:
         return f"#{tid} closed"
@@ -1358,7 +1365,7 @@ def close_run(t, root, confirm):
     if why:
         return f"#{tid} closed; its worktree stays: {why} ({wt})"
     if not confirm(f"remove its worktree {wt}? (the branch {t['branch'] or '-'} stays) y/N "):
-        return f"#{tid} closed; worktree kept"
+        return f"#{tid} closed; worktree kept ({wt})"
     out = subprocess.run(["git", "-C", root, "worktree", "remove", wt], capture_output=True, text=True, timeout=30)
     if out.returncode != 0:
         return f"#{tid} closed; ✗ git worktree remove: {((out.stderr or out.stdout).strip().splitlines() or ['failed'])[-1]}"

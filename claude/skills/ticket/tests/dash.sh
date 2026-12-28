@@ -160,16 +160,29 @@ said = close_run(t("1251"), root, yes)  # no worktree: done is the end, archived
 assert said == "#1251 closed" and t("1251")["archived"], said
 assert t("1251")["events"][-1].get("by") == "dashboard" and "pane" not in t("1251")["events"][-1]
 
-said = close_run(t("1234"), root, yes)  # an agent works on it, its commit is not pushed: the worktree stays
+said = close_run(t("1234"), root, yes)  # an agent works on it, its commit is not pushed: off the board, worktree stays
 assert "an agent is on it (working)" in asked[-1], asked
 assert said.startswith("#1234 closed; its worktree stays: commits not pushed"), said
-assert t("1234")["stage"] == "done" and not t("1234")["archived"]
+assert t("1234")["stage"] == "done" and t("1234")["archived"] and t("1234")["worktree"]
 
 asked.clear()
 said = close_run(t("1300"), root, yes)  # its HEAD is in origin/main: removed after the second y
 assert len(asked) == 2 and "remove its worktree" in asked[1] and "feature/1300-done stays" in asked[1], asked
 assert said == "#1300 closed and its worktree removed" and t("1300")["archived"], said
-assert close_run(t("1234"), root, no) .startswith("#1234 closed; its worktree stays")  # done: asks nothing again
+PY
+# a run that is done but not closed (its MR in review) is taken off the board by x too; a new start brings it back
+TS=2026-12-28T10:00:00Z ev 1234 '"type":"start","tracker":"redmine","title":"Eksport zamówień do CSV"'
+python3 - "$here/dash" "$tmp/shop" <<'PY' || fail "x: a done run (see above)"
+import sys; sys.path.insert(0, sys.argv[1]); root = sys.argv[2]; sys.argv = sys.argv[:1]
+from tui import close_run
+from server import snapshot
+t = lambda tid: {x["id"]: x for x in snapshot()["tickets"]}[tid]  # noqa: E731
+assert t("1234")["stage"] == "done" and not t("1234")["archived"], "a new start should bring it back"
+asked = []
+assert close_run(t("1234"), root, lambda q: asked.append(q) or False) == "close cancelled"
+assert asked == ["take #1234 off the board? (its run is done; the tracker stays as it is) y/N "], asked
+said = close_run(t("1234"), root, lambda q: True)
+assert said.startswith("#1234 closed; its worktree stays") and t("1234")["archived"], said
 PY
 git -C "$tmp/shop" rev-parse -q --verify feature/1300-done >/dev/null || fail "x removed the branch too"
 

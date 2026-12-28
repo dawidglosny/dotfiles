@@ -231,10 +231,11 @@ Redmine project comes first, kept in `~/.local/state/claude-ticket/repos.json`),
 the project, not a guessed repository. The agent reads the note and continues your branch (one with the id in its name) from your last
 commit; uncommitted changes it asks you to commit first. `s`, `c` and `A` show what they will send and change the
 tracker only after `y`, in the background; the footer shows `⋯` while it runs, then `✓` or `✗` with the tracker's
-error. `x` closes a run, on the board or the ticket screen: a merged ticket, one you dropped, or one stuck because
-the agent could not log (a sandbox). It is marked done from the dashboard (the tracker is not touched), and its
-worktree is removed after a second `y`, only when that loses nothing: no uncommitted changes, and its commits in
-`origin/<base>` or pushed. The board then files it under merged (`a`). On the board `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
+error. `x` closes a run and takes it off the board, on the board, in my tickets or on the ticket screen: a ticket
+whose MR waits for review or is merged, one you dropped, or one stuck because the agent could not log (a sandbox).
+It is marked done and closed from the dashboard (the tracker is not touched; `a` still shows it, `g` starts it
+again), and its worktree is removed after a second `y`, only when that loses nothing: no uncommitted changes, and
+its commits in `origin/<base>` or pushed. On the board `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
 `less`, `o` opens the ticket and `p` the PR/MR in the browser, `f` the next repository, `a` shows merged tickets
 (done, worktree removed), `w` the web version, `q` quits. It refreshes itself every 2 seconds.
 
