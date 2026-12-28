@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to the same branch (or PR) stops the older run: only the newest commit is checked, and an old run does
+# not hold a macOS runner the new one waits for
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   macos:
     runs-on: macos-latest
