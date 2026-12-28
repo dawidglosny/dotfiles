@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+from urllib.parse import urlsplit
 import threading
 import time
 import webbrowser
@@ -42,7 +43,7 @@ from datetime import datetime
 sys.dont_write_bytecode = True  # no __pycache__ next to the skill
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
-from server import snapshot  # noqa: E402
+from server import snapshot, state_root  # noqa: E402
 import config as ticket_config  # noqa: E402
 
 REFRESH = 2.0
@@ -280,7 +281,8 @@ class Detail:
     """The ticket screen: one ticket, its data and the agent on the left, its history on the right. Tab moves the
     focus between the two; the history starts at its newest end."""
 
-    def __init__(self, target):
+    def __init__(self, target, item=None):
+        self.item = item  # the ticket in my tickets, when it was opened from there (g needs its "repos")
         self.ticket = Ticket(target)
         self.focus = "right"
         self.scroll = {"left": 0, "right": None}  # right None: stick to the newest
@@ -315,7 +317,11 @@ def repo_of_cwd():
 class Mine:
     """Your tickets from the trackers of the known repositories, fetched in the background: a tracker behind a VPN
     must not freeze the screen. One `ticket mine --all` per tracker, not per repository: all your GitHub issues in
-    one search, and one call per Redmine (every repository on it would list the same tickets)."""
+    one search, and one call per Redmine (every repository on it would list the same tickets).
+
+    A Redmine ticket does not say which repository it is worked in: when several repositories share the tracker, its
+    item carries them all in "repos" ([name, root] pairs) and "root" is only the one the tracker was asked from (good
+    for status, comment, assignee and the ticket's data, never for an agent). View.work_repo() and g settle it."""
 
     def __init__(self):
         self.items, self.errors, self.untracked = [], [], []
@@ -323,7 +329,7 @@ class Mine:
         self._lock = threading.Lock()
 
     def fetch(self, roots):
-        groups, untracked = {}, []
+        groups, members, untracked = {}, {}, []
         for repo, root in sorted(roots.items()):
             config = ticket_config.effective(root)
             tracker = config.get("tracker")
@@ -339,8 +345,9 @@ class Mine:
             else:
                 key = (tracker, root)
             groups.setdefault(key, (tracker, repo, root))
+            members.setdefault(key, []).append([repo, root])
         items, errors, seen = [], [], set()
-        for tracker, repo, root in groups.values():
+        for group, (tracker, repo, root) in groups.items():
             try:
                 out = subprocess.run(["sh", TICKET, "mine", "--all", "--json"], cwd=root, capture_output=True,
                                      text=True, timeout=60)
@@ -366,7 +373,8 @@ class Mine:
                     item_repo, item_root = project or repo, roots.get(project) if project else root
                 else:
                     item_repo, item_root = repo, root
-                items.append({**item, "repo": item_repo, "root": item_root, "label": project or repo, "key": key})
+                extra = {"repos": members[group]} if tracker != "github" and len(members[group]) > 1 else {}
+                items.append({**item, "repo": item_repo, "root": item_root, "label": project or repo, "key": key, **extra})
         items.sort(key=lambda m: m.get("updated") or "", reverse=True)
         with self._lock:
             self.items, self.errors, self.untracked = items, errors, untracked
@@ -423,11 +431,26 @@ class View:
         found = [t for t in snap["tickets"] if t["repo"] == repo and t["id"] == tid]
         return next((t for t in found if not t["archived"]), found[0] if found else None)
 
+    @staticmethod
+    def work_repo(m, snap):
+        """(name, root) of the repository a ticket of mine is worked in, or None when only the user can tell: its
+        tracker serves several repositories and no /ticket session of it runs in one of them."""
+        if not m.get("repos"):
+            return (m["repo"], m["root"]) if m.get("root") else None
+        roots = dict(m["repos"])
+        found = [t for t in snap["tickets"] if t["id"] == m.get("id") and t["repo"] in roots]
+        agent = next((t for t in found if not t["archived"]), found[0] if found else None)
+        return (agent["repo"], roots[agent["repo"]]) if agent else None
+
     def target(self, snap, mine):
-        """The ticket the keys s, c, g and o act on: (repository root, id, repository name, url) or None."""
+        """The ticket the keys s, c, g and o act on: (repository root, id, repository name, url) or None. For a
+        ticket whose repository is not settled the root is the tracker's (see Mine); g asks for the right one."""
         if self.focus == "mine":
             m = self.mine_selected(mine)
-            return (m["root"], m["id"], m["repo"], m.get("url", "")) if m and m["root"] else None
+            if not (m and m["root"]):
+                return None
+            repo, root = self.work_repo(m, snap) or (m["repo"], m["root"])
+            return root, m["id"], repo, m.get("url", "")
         t = self.selected(snap)
         root = t and snap.get("roots", {}).get(t["repo"])
         return (root, t["id"], t["repo"], t["url"]) if t and root else None
@@ -598,7 +621,8 @@ def mine_box(snap, view, mine, width, cap):
         line = [("> " if on else "  ", "hi"), (f"#{m.get('id', ''):<7}", "blue"),
                 (f"{(m.get('status') or '')[:status_w]:<{status_w}}  ", "orange"), (m.get("title") or "", "hi"),
                 (f"  {m['label']}", "dim")]
-        agent = agents.get(f"{m['repo']}/{m.get('id')}")
+        where = view.work_repo(m, snap)
+        agent = agents.get(f"{where[0]}/{m.get('id')}") if where else None
         if agent:
             st = state(agent)
             line.append((f"  {ICON[st]} agent: {agent['stage']}", STYLE_OF_STATE[st]))
@@ -734,6 +758,8 @@ def detail_frame(snap, view, width, height):
     root, tid, repo, url = dt.target
     agent = view.agent_of(snap, repo, tid)
     d = tk.data or {}
+    if dt.item and dt.item.get("repos") and not view.work_repo(dt.item, snap):
+        repo = dt.item["label"]  # the repository is not settled yet: the project, not a guess
     head = [("░▒▓ ", "bold"), (f"#{tid} · {repo}", "bold"), (" ▓▒░  ", "bold"), (d.get("title") or "", "hi")]
     right = [("reloading…  " if tk.loading and tk.data else "", "dim"), ("esc back   ", "dim"),
              (time.strftime("%H:%M", time.localtime(snap["now"])), "hi")]
@@ -871,7 +897,8 @@ def board_frame(snap, view, width, height, mine=None):
     mode = "NORMAL" if view.cursor is None else "REPLAY"
     if mine is not None and view.focus == "mine":
         m = view.mine_selected(mine)
-        foot = [(" TICKETS ", "mode"), (f" {m['repo'] if m else '-'} ", "seg"),
+        where = m and view.work_repo(m, snap)
+        foot = [(" TICKETS ", "mode"), (f" {where[0] if where else m['label'] if m else '-'} ", "seg"),
                 (f" #{m['id']} {m.get('status', '')} " if m else "", "bar")]
         keys = view.message or view.activity.recent() or \
             "j/k move · enter open · s status · c comment · A assignee · g hand to agent · o browser · u reload · tab board · q quit"
@@ -1122,6 +1149,49 @@ def act(ch, target, view, screen, attrs, curses, paint, after):
     return None
 
 
+def remembered_repos():
+    path = state_root() / "repos.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def project_key(item):
+    """The tracker and the project of a ticket, e.g. projects.example.pl|Sensownik: what the last pick is kept by."""
+    return f"{urlsplit(item.get('url') or '').netloc}|{item.get('project') or item.get('label') or ''}"
+
+
+def work_target(item, target, view, snap, screen, attrs, curses):
+    """g: the target in the repository the ticket is worked in. When that is not settled (its tracker serves several
+    repositories and no agent works on it yet), a list of them; the last pick for its project comes first, so it is
+    usually Enter. None when cancelled."""
+    if not item or not item.get("repos"):
+        return target
+    settled = view.work_repo(item, snap)
+    if settled:
+        return settled[1], target[1], settled[0], target[3]
+    roots, last = dict(item["repos"]), remembered_repos().get(project_key(item))
+    words = re.findall(r"\w+", f"{item.get('project', '')} {item.get('title', '')}".lower())
+    order = sorted(roots, key=lambda r: (r != last, not any(w in r.lower() for w in words if len(w) > 3), r.lower()))
+    home = os.path.expanduser("~")
+    items = [(f"{r}   {roots[r].replace(home, '~', 1)}" + ("   (last time)" if r == last else ""), r) for r in order]
+    repo = pick(screen, attrs, curses, f"#{target[1]} ({item.get('label')}): work in which repository?", items)
+    if repo is None:
+        return None
+    memory = remembered_repos()
+    memory[project_key(item)] = repo
+    try:
+        state_root().mkdir(parents=True, exist_ok=True)
+        tmp = state_root() / "repos.json.tmp"
+        tmp.write_text(json.dumps(memory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(state_root() / "repos.json")
+    except OSError:
+        pass  # only the next preselection is lost
+    return roots[repo], target[1], repo, target[3]
+
+
 def hand_over(target, screen, attrs, curses):
     """g: a note for the agent (what you did, what is left; it reads it with `ticket handoff`), then /ticket in a
     new tab. The agent continues your branch if there is one with the id in its name."""
@@ -1223,6 +1293,11 @@ def ui(screen, args):
             snap, fetched = snapshot(), time.monotonic()
         if not mine.loading and (mine.fetched is None or time.time() - mine.fetched >= MINE_REFRESH):
             mine.refresh(all_roots(snap))
+        dt = view.detail
+        if dt is not None and dt.item:  # an agent started on it (g): its repository from now on
+            where = view.work_repo(dt.item, snap)
+            if where and where != (dt.target[2], dt.target[0]):
+                dt.ticket.target = (where[1], dt.target[1], where[0], dt.target[3])
         paint()
         try:
             wk = screen.get_wch()
@@ -1249,7 +1324,8 @@ def ui(screen, args):
             elif ch in ("\x15", "b") or key == curses.KEY_PPAGE:
                 dt.scroll_by(-dt.page())
             elif ch == "g":
-                view.message = hand_over(target, screen, attrs, curses)
+                where = work_target(dt.item, target, view, snap, screen, attrs, curses)
+                view.message = hand_over(where, screen, attrs, curses) if where else "hand-over cancelled"
                 fetched = 0.0
             elif ch == "G" or key == curses.KEY_END:
                 dt.scroll[dt.focus] = None if dt.focus == "right" else dt.shown.get("left", (0, 0, 0))[1]
@@ -1274,15 +1350,18 @@ def ui(screen, args):
         ms = view.mine_visible(mine)
         m = view.mine_selected(mine)
         mi = next((n for n, x in enumerate(ms) if m and x["key"] == m["key"]), 0)
-        if ch in ("q", "\x1b"):
+        if ch == "q":
             return
+        if ch == "\x1b":  # one Esc too many (after the ticket screen or a list) must not close the tab
+            view.message = "q quits the dashboard"
+            continue
         if ch == "\t":
             view.focus = "board" if view.focus == "mine" else "mine"
         elif enter and not target:
             view.message = ("no ticket picked" if not (m if view.focus == "mine" else t) else
                             "its repository is not cloned here (or not in projects_dirs)")
         elif enter:
-            view.detail = Detail(target)
+            view.detail = Detail(target, m if view.focus == "mine" else None)
             view.detail.ticket.load()
         elif view.focus == "mine" and (ch == "j" or key == curses.KEY_DOWN) and ms:
             view.mine_sel = ms[min(mi + 1, len(ms) - 1)]["key"]
@@ -1296,7 +1375,8 @@ def ui(screen, args):
             act(ch, target, view, screen, attrs, curses, paint, changed)
             fetched = 0.0
         elif ch == "g":
-            view.message = hand_over(target, screen, attrs, curses)
+            where = work_target(m if view.focus == "mine" else None, target, view, snap, screen, attrs, curses)
+            view.message = hand_over(where, screen, attrs, curses) if where else "hand-over cancelled"
         elif ch == "u":
             mine.refresh(all_roots(snap))
         elif ch == "o" and view.focus == "mine":

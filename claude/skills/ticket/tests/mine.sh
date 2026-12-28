@@ -171,12 +171,33 @@ printf '%s\n' "$screen" | grep -qF '● status' && fail "a status change shows t
 cd "$tmp"
 frame="$(python3 "$here/dash/tui.py" --once 140x30 --focus mine)"
 [ "$(grep -c '^search issues' "$GH_LOG")" = 1 ] && ! grep -q '^issue list' "$GH_LOG" || fail "GitHub asked more than once: $(cat "$GH_LOG")"
-for want in '[0] my tickets (4)' '#5      test' 'Dark "mode"  site' 'Elsewhere  other' 'Błąd logowania  shop' \
+for want in '[0] my tickets (4)' '#5      test' 'Dark "mode"  site' 'Elsewhere  other' 'Błąd logowania  Shop' \
   '· agent: implement' \
   ' TICKETS '; do
   printf '%s\n' "$frame" | grep -qF -- "$want" || fail "dashboard has no '$want':
 $frame"
 done
+# shop and work share the Redmine: its tickets do not say which repository they are worked in. #1260 carries both
+# and is not settled (g asks); #1234 is, by its agent in shop; a GitHub issue has its own repository
+python3 - "$here/dash" <<'PY' || fail "the repository of a Redmine ticket (see above)"
+import sys
+sys.path.insert(0, sys.argv[1])
+sys.argv = sys.argv[:1]
+import tui
+snap = tui.snapshot()
+mine = tui.Mine()
+mine.fetch(tui.all_roots(snap))
+by = {m["id"]: m for m in mine.items}
+assert sorted(r for r, _ in by["1260"]["repos"]) == ["shop", "work"], by["1260"]
+assert tui.View.work_repo(by["1260"], snap) is None, "#1260 has no agent: only the user can tell its repository"
+assert tui.View.work_repo(by["1234"], snap)[0] == "shop", "#1234: the repository its agent works in"
+assert "repos" not in by["5"] and tui.View.work_repo(by["5"], snap)[0] == "site", by["5"]
+assert tui.project_key(by["1260"]).endswith("127.0.0.1:8766|Shop"), tui.project_key(by["1260"])
+view = tui.View()
+view.focus, view.mine_sel = "mine", by["1260"]["key"]
+foot = "".join(t for t, _ in tui.frame(snap, view, 140, 30, mine)[-1])
+assert " Shop " in foot and " shop " not in foot and " work " not in foot, foot
+PY
 # In a pseudo-terminal: Tab to my tickets, s, "test", Enter, y, Enter sets the status in Redmine
 # then c writes a comment in $EDITOR (here a script) and y posts it
 cd "$tmp/shop"

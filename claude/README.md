@@ -167,7 +167,10 @@ two, `j`/`k` and `ctrl-d`/`ctrl-u` scroll, `Enter` goes to the agent's WezTerm t
 On the board and on the ticket screen alike: `s` sets the status (picked from the allowed ones), `c` writes a
 comment in `$EDITOR`, `A` assigns it (the project's people, filtered by typing, plus "me" and "nobody"), and `g`
 hands it to an agent: it asks for a note on what you did and what is left, then starts `/ticket <id>` in a new
-WezTerm tab. The agent reads the note and continues your branch (one with the id in its name) from your last
+WezTerm tab. A Redmine ticket does not say which repository it belongs to: when several repositories share the
+Redmine and no agent works on the ticket yet, `g` first asks which one (filter by typing; the last pick for the same
+Redmine project comes first, kept in `~/.local/state/claude-ticket/repos.json`), and until then the dashboard shows
+the project, not a guessed repository. The agent reads the note and continues your branch (one with the id in its name) from your last
 commit; uncommitted changes it asks you to commit first. `s`, `c` and `A` show what they will send and change the
 tracker only after `y`, in the background; the footer shows `⋯` while it runs, then `✓` or `✗` with the tracker's
 error. On the board `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in

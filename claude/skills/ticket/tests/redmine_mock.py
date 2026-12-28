@@ -21,8 +21,10 @@ MEMBERS = [{"id": 1, "project": {"id": 1}, "user": {"id": 6, "name": "Jan Kowals
 ME = {"id": 7, "name": "Dawid Test"}
 PEOPLE = {**{m.get("user", m.get("group"))["id"]: m.get("user", m.get("group")) for m in MEMBERS}, 7: ME}
 MINE = {"issues": [
-    {"id": 1234, "subject": ISSUE["issue"]["subject"], "status": {"id": 1, "name": "New"}, "updated_on": "2026-12-27T10:00:00Z"},
-    {"id": 1260, "subject": "Błąd logowania", "status": {"id": 2, "name": "W toku"}, "updated_on": "2026-12-26T10:00:00Z"}],
+    {"id": 1234, "subject": ISSUE["issue"]["subject"], "status": {"id": 1, "name": "New"}, "updated_on": "2026-12-27T10:00:00Z",
+     "project": {"id": 1, "name": "Shop"}},
+    {"id": 1260, "subject": "Błąd logowania", "status": {"id": 2, "name": "W toku"}, "updated_on": "2026-12-26T10:00:00Z",
+     "project": {"id": 1, "name": "Shop"}}],
     "total_count": 2}
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
