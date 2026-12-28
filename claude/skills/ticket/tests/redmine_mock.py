@@ -1,4 +1,4 @@
-"""A fake Redmine REST API for tests/redmine.sh: GET /issues/1234.json, /issues.json (mine), /issue_statuses.json,
+"""A fake Redmine REST API for tests/redmine.sh: GET /issues/1234.json (?include=allowed_statuses: the workflow's), /issues.json (mine), /issue_statuses.json,
 /projects/1/memberships.json, /users/current.json and PUT (saves the body to argv[2]; a status_id changes the status,
 except 6, which the "workflow" skips silently like Redmine does; an assigned_to_id must be a member, "" unassigns)."""
 import json, sys
@@ -10,7 +10,7 @@ ISSUE = {"issue": {"id": 1234, "project": {"id": 1, "name": "Shop"}, "tracker": 
   "created_on": "2026-12-20T10:00:00Z", "attachments": [{"id": 9, "filename": "mockup.png", "content_url": "http://127.0.0.1:8765/attachments/download/9/mockup.png"}],
   "journals": [
     {"id": 1, "user": {"id": 5, "name": "Anna Nowak"}, "notes": "Separator: średnik", "created_on": "2026-12-21T09:00:00Z", "private_notes": False, "details": []},
-    {"id": 2, "user": {"id": 6, "name": "Jan Kowalski"}, "notes": "", "created_on": "2026-12-21T09:05:00Z", "private_notes": False, "details": [{"property": "attr", "name": "status_id", "old_value": "1", "new_value": "2"}]},
+    {"id": 2, "user": {"id": 6, "name": "Jan Kowalski"}, "notes": "", "created_on": "2026-12-21T09:05:00Z", "private_notes": False, "details": [{"property": "attr", "name": "status_id", "old_value": "1", "new_value": "2"}, {"property": "attr", "name": "assigned_to_id", "old_value": "5", "new_value": "6"}]},
     {"id": 3, "user": {"id": 6, "name": "Jan Kowalski"}, "notes": "Tajne: budżet 5k", "created_on": "2026-12-21T09:10:00Z", "private_notes": True, "details": []}]}}
 STATUSES = [{"id": 1, "name": "New"}, {"id": 2, "name": "W toku"}, {"id": 3, "name": "Do testu"},
             {"id": 5, "name": "Zamknięty"}, {"id": 6, "name": "Odrzucony"}]
@@ -36,7 +36,10 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.ok(): return
         if self.path.startswith("/issues/1234.json"):
-            self.json(ISSUE)
+            issue = dict(ISSUE["issue"])
+            if "allowed_statuses" in self.path:  # Redmine 5+: where the workflow lets you move it from here
+                issue["allowed_statuses"] = [s for s in STATUSES if s["id"] in (issue["status"]["id"], 2, 3, 5)]
+            self.json({"issue": issue})
         elif self.path.startswith("/issues.json?") and "assigned_to_id=me" in self.path and "status_id=open" in self.path:
             self.json(MINE)
         elif self.path == "/issue_statuses.json":

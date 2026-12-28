@@ -29,7 +29,10 @@ case "$1 $2" in
     '{"id":"9","title":"Elsewhere","url":"https://github.com/me/other/issues/9","project":"other","status":"open","updated":"2026-12-20T10:00:00Z"}' ;;
   "issue list") printf '%s\n' '{"id":"5","title":"Dark \"mode\"","url":"https://github.com/me/site/issues/5","status":"test","updated":"2026-12-27T10:00:00Z"}' \
     '{"id":"7","title":"Footer","url":"https://github.com/me/site/issues/7","status":"open","updated":"2026-12-26T10:00:00Z"}' ;;
-  "issue view") printf 'test\nbug\n' ;;
+  "issue view") case "$*" in
+      *state,labels*) printf '%s\n' '{"state":"OPEN","labels":["test","bug"]}' ;;
+      *) printf 'test\nbug\n' ;;
+    esac ;;
 esac
 EOF
 chmod +x "$tmp/bin/gh"
@@ -60,6 +63,9 @@ grep -qx 'issue close 5' "$GH_LOG" || fail "done should close: $(cat "$GH_LOG")"
 "$ticket" status 5 todo > /dev/null
 grep -qx 'issue edit 5 --remove-label test' "$GH_LOG" || fail "todo should take the status labels off: $(cat "$GH_LOG")"
 "$ticket" status 5 'a"b' 2>/dev/null && fail "a status with a quote should be refused"
+sts="$("$ticket" statuses 5)"
+[ "$(printf '%s\n' "$sts" | jq -sc 'map(.name + (if .current then "*" else "" end))')" = \
+  '["open","needs review","test*","in progress","review","closed"]' ] || fail "github statuses: $sts"
 printf 'Ready for a look\n' > "$tmp/note.md"
 "$ticket" comment 5 "$tmp/note.md" || fail "comment without a started ticket"
 grep -q "^issue comment 5 --body-file $tmp/note.md" "$GH_LOG" || fail "comment: $(cat "$GH_LOG")"
@@ -106,15 +112,26 @@ jq -e '.issue.status_id == 3' "$tmp/put.json" > /dev/null || fail "redmine statu
 [ "$("$ticket" assignees 1234 | wc -l | tr -d ' ')" = 3 ] || fail "assignees: $("$ticket" assignees 1234 2>&1)"
 "$ticket" assign 1234 5 | grep -q 'ticket: #1234 assigned to 5' || fail "assign"
 "$ticket" assign 1234 2>/dev/null && fail "assign without who should fail"
-preview="$(python3 "$here/dash/tui.py" --once 100x30 --preview 1234)"
-for want in '#1234 Dodać "eksport" zamówień do CSV' 'status   Do testu' 'assignee Anna Nowak' 'author   Anna Nowak' \
-  'labels   Feature · Normal' 'Klient chce eksport.' 'Kolumny: id, data, kwota.' '+ attachment mockup.png' \
-  '── comments (1)' 'Separator: średnik' '╭─ my tickets (1)' '> #1234' '╭─ activity' ' TICKETS ' 'A assignee'; do
-  printf '%s\n' "$preview" | grep -qF -- "$want" || fail "preview has no '$want':
-$preview"
+screen="$(python3 "$here/dash/tui.py" --once 120x34 --ticket 1234)"
+for want in '#1234 · shop' 'Dodać "eksport" zamówień do CSV' 'status   Do testu' 's → W toku · Zamknięty' \
+  'assignee Anna Nowak' 'A → change' 'author   Anna Nowak' 'labels   Feature · Normal' 'Klient chce eksport.' \
+  'Kolumny: id, data, kwota.' '+ attachment mockup.png' '── agent' 'no agent on it · g hands it to one' \
+  'history  ◆ tracker  ● agent' '◆ Anna Nowak commented' 'Separator: średnik' '◆ status: New → W toku  Jan Kowalski' \
+  '◆ assignee: Anna Nowak → Jan Kowalski' ' TICKET ' 's status · A assignee · c comment · g hand to agent'; do
+  printf '%s\n' "$screen" | grep -qF -- "$want" || fail "the ticket screen has no '$want':
+$screen"
 done
-printf '%s\n' "$preview" | grep -qF 'Tajne' && fail "the preview shows a private note"
-[ "$(printf '%s\n' "$preview" | wc -l | tr -d ' ')" = 30 ] || fail "the preview should fill 30 rows"
+printf '%s\n' "$screen" | grep -qF 'Tajne' && fail "the ticket screen shows a private note"
+printf '%s\n' "$screen" | grep -qF 'my tickets' && fail "the ticket screen should show one ticket, not a list"
+[ "$(printf '%s\n' "$screen" | wc -l | tr -d ' ')" = 34 ] || fail "the ticket screen should fill 34 rows"
+narrow="$(python3 "$here/dash/tui.py" --once 80x40 --ticket 1234)"
+printf '%s\n' "$narrow" | grep -qF 'Separator: średnik' && printf '%s\n' "$narrow" | grep -qF '── description' \
+  || fail "narrow: the history under the ticket: $narrow"
+
+# A note for the agent: kept until /ticket reads it once, then logged
+printf 'Zrobiłem eksport, zostały testy\n' > "$tmp/handoff.md"
+"$ticket" handoff 1234 "$tmp/handoff.md" | grep -q 'a note for the agent on #1234' || fail "handoff with a file"
+[ -z "$("$ticket" handoff 1260)" ] || fail "handoff without a note should print nothing"
 # Easy Redmine keeps the description as HTML
 python3 - "$here/dash" <<'PY' || fail "HTML of Easy Redmine as text"
 import sys; sys.path.insert(0, sys.argv[1]); sys.argv = sys.argv[:1]
@@ -135,6 +152,18 @@ printf 'implement\n' > "$XDG_STATE_HOME/claude-ticket/shop/1234/stage"
 "$ticket" status 1234 "w toku" > /dev/null || fail "status by the tracker's own name"
 tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl" | grep -q '"type":"status","name":"w toku"' \
   || fail "status event: $(tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl")"
+"$ticket" handoff 1234 | grep -q 'Zrobiłem eksport, zostały testy' || fail "handoff should print the note"
+tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl" | grep -q '"type":"handoff","text":"Zrobiłem eksport' \
+  || fail "handoff event: $(tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl")"
+[ -z "$("$ticket" handoff 1234)" ] || fail "the note is read once"
+# The ticket screen shows the agent working on it and its steps in the history (the status it set comes from the
+# tracker, not twice)
+screen="$(python3 "$here/dash/tui.py" --once 120x34 --ticket 1234)"
+for want in '· implement · last step' '● start' '● handoff  Zrobiłem eksport'; do
+  printf '%s\n' "$screen" | grep -qF -- "$want" || fail "the ticket screen has no '$want':
+$screen"
+done
+printf '%s\n' "$screen" | grep -qF '● status' && fail "a status change shows twice"
 
 # The dashboard: one search for all GitHub issues (#9 of a repository not cloned here too), one call for the
 # Redmine of shop and work, the agent's stage next to #1234; loose (tracker none) is not asked
@@ -186,8 +215,9 @@ assert not missing and status == 0, (missing, status)
 PY
 jq -e '.issue.notes == "Gotowe do testu"' "$tmp/put.json" > /dev/null || fail "the dashboard did not post the comment: $(cat "$tmp/put.json")"
 
-# Enter opens the ticket; A lists the project's people, "front" filters them to the group, Enter and y assign it;
-# Esc goes back to the board and q quits
+# Enter opens the ticket screen; A lists the project's people, "front" filters them to the group, Enter and y assign
+# it and the screen reloads; g asks for a note for the agent and keeps it (outside WezTerm it says how to start
+# /ticket); Esc goes back to the board and q quits
 TERM=xterm-256color python3 - "$here/dash/tui.py" <<'PY' || fail "preview and assign from the dashboard (see above)"
 import fcntl, os, pty, re, select, struct, sys, termios, time
 pid, fd = pty.fork()
@@ -206,14 +236,18 @@ def read(seconds):
                 return
 read(3)
 for keys, wait in ((b"\t", 0.5), (b"\r", 2), (b"A", 2), (b"front", 0.5), (b"\r", 0.5), (b"y", 0.3), (b"\r", 2),
-                   (b"\x1b", 0.5), (b"q", 1)):
+                   (b"g", 0.5), ("Testy zostały".encode(), 0.3), (b"\r", 1), (b"\x1b", 0.5), (b"q", 1)):
     os.write(fd, keys)
     read(wait)
 _, status = os.waitpid(pid, 0)
 text = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][0-9A-Za-z]|\x1b[=>]", b"", out).decode("utf-8", "replace")
-missing = [w for w in ("── comments (1)", "assign #1234 to", "Jan Kowalski", "assign #1234 (shop) to Frontend in the tracker? y/N",
-                       "#1234 assigned to Frontend", "assignee Frontend", "TICKETS") if w not in text]
+missing = [w for w in ("history  ◆ tracker", "Separator: średnik", "assign #1234 to", "Jan Kowalski",
+                       "assign #1234 (shop) to Frontend in the tracker? y/N", "#1234 assigned to Frontend",
+                       " TICKET ", "TICKETS", "note for the agent on #1234", "not in WezTerm: run") if w not in text]
 assert not missing and status == 0, (missing, status)
 PY
 jq -e '.issue.assigned_to_id == "40"' "$tmp/put.json" > /dev/null || fail "the dashboard did not assign: $(cat "$tmp/put.json")"
+grep -qx 'Testy zostały' "$XDG_STATE_HOME/claude-ticket/shop/1234/handoff.md" || fail "g should leave a note for the agent"
+# (curses redraws only the cells that change, so the new assignee is checked in a frame of its own)
+python3 "$here/dash/tui.py" --once 120x34 --ticket 1234 | grep -qF 'assignee Frontend' || fail "the assignee after A"
 echo "ticket mine/status: ok"

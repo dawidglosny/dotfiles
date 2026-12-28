@@ -13,6 +13,10 @@
 #                                                    labels (TICKET_STATUS_LABELS, one a line) come off
 #   github.sh assignees <id>       who the issue can be assigned to, one JSON object a line: {"id","name"} (logins)
 #   github.sh assign <id> <who>    makes <who> (a login, "me" or "none") the only assignee
+#   github.sh history <id>         what happened to the issue (its timeline), oldest first, one JSON object a line:
+#                                  {"date","author","kind":"comment"|"change","text"}
+#   github.sh statuses <id>        the statuses to pick from: open, the status labels (TICKET_STATUS_LABELS) and closed,
+#                                  one JSON object a line: {"id","name","current"}
 set -eu
 
 command -v gh >/dev/null || { echo "github.sh: gh is missing (brew install gh, then gh auth login)" >&2; exit 1; }
@@ -78,8 +82,34 @@ case "${1:-}" in
     [ $# -gt 3 ] || exit 0
     gh "$@" >/dev/null
     ;;
+  history)
+    gh issue view "$2" --json createdAt,author --jq '{date: .createdAt, author: .author.login, kind: "change", text: "opened"} | tojson'
+    # {owner}/{repo}: gh fills in the repository of the current directory
+    gh api --paginate "repos/{owner}/{repo}/issues/$2/timeline?per_page=100" --jq '.[]
+      | (.actor.login // .user.login // "") as $who | (.created_at // .submitted_at) as $at
+      | if .event == "commented" then {date: $at, author: $who, kind: "comment", text: .body}
+        elif .event == "labeled" then {date: $at, author: $who, kind: "change", text: "label + \(.label.name)"}
+        elif .event == "unlabeled" then {date: $at, author: $who, kind: "change", text: "label - \(.label.name)"}
+        elif .event == "assigned" then {date: $at, author: $who, kind: "change", text: "assignee + \(.assignee.login)"}
+        elif .event == "unassigned" then {date: $at, author: $who, kind: "change", text: "assignee - \(.assignee.login)"}
+        elif .event == "closed" or .event == "reopened" then {date: $at, author: $who, kind: "change", text: .event}
+        elif .event == "renamed" then {date: $at, author: $who, kind: "change", text: "title: \(.rename.from) → \(.rename.to)"}
+        elif .event == "cross-referenced" then {date: $at, author: $who, kind: "change",
+          text: "mentioned in \(.source.issue.html_url // "another issue")"}
+        else empty end | tojson'
+    ;;
+  statuses)
+    # The current one: closed, else the status label the issue has, else open
+    gh issue view "$2" --json state,labels --jq '{state, labels: [.labels[].name]} | tojson' \
+      | jq -c --arg names "${TICKET_STATUS_LABELS:-}" '
+          def uniq: reduce .[] as $n ([]; if index([$n]) then . else . + [$n] end);
+          ([$names | split("\n")[] | select(. != "" and . != "open" and . != "closed")] | uniq) as $labels
+          | ([$labels[] as $l | select(.labels | index([$l])) | $l] | first) as $label
+          | (if .state == "CLOSED" then "closed" elif $label then $label else "open" end) as $cur
+          | (["open"] + $labels + ["closed"])[] | {id: ., name: ., current: (. == $cur)}'
+    ;;
   *)
-    echo "usage: github.sh get <id> | comment <id> <file> | mine [--all] | status <id> <status> | assignees <id> | assign <id> <who>" >&2
+    echo "usage: github.sh get <id> | comment <id> <file> | mine [--all] | status <id> <status> | assignees <id> | assign <id> <who> | history <id> | statuses <id>" >&2
     exit 1
     ;;
 esac

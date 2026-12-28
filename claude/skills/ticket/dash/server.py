@@ -174,6 +174,7 @@ def load_ticket(repo, tdir, now):
         "column": column,
         "archived": archived,
         "agent": agent,
+        "pane": panes[-1] if panes else "",
         "started": parse_ts(start.get("ts")) or parse_ts(events[0].get("ts")),
         "updated": parse_ts(events[-1].get("ts")),
         "durations": durations,

@@ -15,6 +15,10 @@
 #   ticket view <id>                       the ticket as the tracker has it now (JSON), started or not
 #   ticket assignees <id>                  who the ticket can be assigned to: {"id","name"} JSON lines
 #   ticket assign <id> <who>               assign it: an id from assignees, me, or none (nobody)
+#   ticket history <id>                    what happened to it in the tracker: {"date","author","kind","text"} lines
+#   ticket statuses <id>                   the statuses it can move to: {"id","name","current"} JSON lines
+#   ticket handoff <id> [<file>]           with a file: a note for the agent that takes the ticket over (what you did,
+#                                          what is left); without: prints the note once, for /ticket, and logs it
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
@@ -360,7 +364,7 @@ case "$cmd" in
     if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" status name="$target"; fi
     printf 'ticket: #%s -> %s\n' "$1" "$target"
     ;;
-  view | assignees | assign)
+  view | assignees | assign | history | statuses)
     case "$cmd" in assign) [ $# -eq 2 ] || die "usage: ticket assign <id> <who>" ;; *) [ $# -eq 1 ] || die "usage: ticket $cmd <id>" ;; esac
     case "$1${2:-}" in *'"'* | *'\'*) die "invalid argument" ;; esac
     load_config
@@ -368,13 +372,33 @@ case "$cmd" in
     if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
     case "$cmd" in
       view) run_adapter "$tracker" get "$1" ;;
-      assignees) run_adapter "$tracker" assignees "$1" ;;
+      assignees | history) run_adapter "$tracker" "$cmd" "$1" ;;
+      statuses)
+        TICKET_STATUS_LABELS="$(config_status_values; printf 'in progress\nreview\ntest\n')"
+        export TICKET_STATUS_LABELS
+        run_adapter "$tracker" statuses "$1"
+        ;;
       assign)
         run_adapter "$tracker" assign "$1" "$2"
         if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" assign who="$2"; fi
         printf 'ticket: #%s assigned to %s\n' "$1" "$2"
         ;;
     esac
+    ;;
+  handoff)
+    [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: ticket handoff <id> [<file>]"
+    dir="$(ticket_dir "$1")"
+    if [ $# -eq 2 ]; then
+      [ -f "$2" ] || die "no such file: $2"
+      mkdir -p "$dir"
+      cp "$2" "$dir/handoff.md"
+      printf 'ticket: a note for the agent on #%s\n' "$1"
+    elif [ -f "$dir/handoff.md" ]; then
+      # logged and moved aside before it is printed: a reader that stops early must not leave it unread
+      if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" handoff text="$(head -c 300 "$dir/handoff.md" | tr '\n' ' ')"; fi
+      mv -f "$dir/handoff.md" "$dir/handoff.read.md"
+      cat "$dir/handoff.read.md"
+    fi
     ;;
   config)
     repo_root >/dev/null
@@ -410,7 +434,7 @@ case "$cmd" in
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

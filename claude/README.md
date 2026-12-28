@@ -127,6 +127,9 @@ ticket comment 1234 note.md # posts the file as a comment
 ticket view 1234            # the ticket as the tracker has it now (JSON): text, comments, assignee
 ticket assignees 1234       # who it can be assigned to (Redmine: the project's members; GitHub: logins)
 ticket assign 1234 5        # an id from assignees, me, or none
+ticket history 1234         # comments and changes (status, assignee…) in the tracker, oldest first
+ticket statuses 1234        # where it can move (Redmine 5+: what the workflow allows you)
+ticket handoff 1234 note.md # a note for the agent that takes it over: what you did, what is left
 ```
 
 `ticket` is `~/.claude/skills/ticket/bin/ticket`. The statuses map to the tracker in the configuration:
@@ -154,15 +157,20 @@ The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
 - the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
   of its worktree with the files another ticket changes too, and the test runs.
 
-Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `Enter` opens the ticket window over the board,
-like Telescope in Neovim: my tickets on the left (`j`/`k` move, `/` filters as you type), the selected ticket on the
-right (its text, attachments and comments, fresh from the tracker; Easy Redmine's HTML as plain text; `ctrl-d`/`ctrl-u`
-scroll it, `r` reloads), and the **activity** below. `s` sets the status in the tracker, `c` writes a comment in
-`$EDITOR`, `A` assigns it (a list of the project's people to filter by typing, plus "me" and "nobody"), `g` starts
-`/ticket <id>` in a new WezTerm tab in the repository; on the board and in the window alike. `s`, `c` and `A` show
-what they will send and change the tracker only after `y`; then it runs in the background and the activity shows it:
-`⋯` while it runs, `✓` with the result, or `✗` with the tracker's error; the ticket on the right reloads, so a new
-comment or assignee shows at once. Outside the window the footer shows the last step for a few seconds. `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
+Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `Enter` opens the **ticket screen**: one
+ticket, fresh from the tracker. On the left its status with the statuses it can move to, the assignee, the agent
+working on it (stage, branch, review, draft PR; `?` when it waits for you, with its question) and the text
+(Easy Redmine's HTML as plain text). On the right its **history**: the tracker's comments and changes (`◆`) with
+the agent's steps (`●`: plan, commits, tests, review), which never go to the tracker. `Tab` switches between the
+two, `j`/`k` and `ctrl-d`/`ctrl-u` scroll, `Enter` goes to the agent's WezTerm tab, `r` reloads, `Esc` back.
+
+On the board and on the ticket screen alike: `s` sets the status (picked from the allowed ones), `c` writes a
+comment in `$EDITOR`, `A` assigns it (the project's people, filtered by typing, plus "me" and "nobody"), and `g`
+hands it to an agent: it asks for a note on what you did and what is left, then starts `/ticket <id>` in a new
+WezTerm tab. The agent reads the note and continues your branch (one with the id in its name) from your last
+commit; uncommitted changes it asks you to commit first. `s`, `c` and `A` show what they will send and change the
+tracker only after `y`, in the background; the footer shows `⋯` while it runs, then `✓` or `✗` with the tracker's
+error. On the board `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
 `less`, `o` opens the ticket and `p` the PR/MR in the browser, `f` the next repository, `a` shows merged tickets
 (done, worktree removed), `w` the web version, `q` quits. It refreshes itself every 2 seconds.
 

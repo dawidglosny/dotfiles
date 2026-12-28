@@ -14,6 +14,11 @@
 #   redmine.sh assignees <id>       who the issue can be assigned to (the members of its project, users and groups),
 #                                   one JSON object a line: {"id","name"}
 #   redmine.sh assign <id> <who>    assigns the issue: a user id from assignees, "me", or "none" (nobody); read back
+#   redmine.sh history <id>         what happened to the issue, oldest first, one JSON object a line:
+#                                   {"date","author","kind":"comment"|"change","text"}; a change names the field and its
+#                                   old and new value (status and assignee by name), private notes are left out
+#   redmine.sh statuses <id>        the statuses the issue can move to for you, one JSON object a line: {"id","name",
+#                                   "current"}; Redmine 5+ knows the workflow (allowed_statuses), older ones list them all
 #
 # Configuration:
 #   REDMINE_URL       the address, e.g. https://redmine.example.com (or "redmine_url" in .claude/ticket.json;
@@ -116,7 +121,47 @@ case "${1:-}" in
     now="$(api "$url/issues/$2.json" | jq -r '.issue.assigned_to.id // "" | tostring')" || die "could not read issue $2 back"
     [ "$now" = "$who" ] || die "Redmine kept the old assignee of issue $2"
     ;;
+  history)
+    issue="$(api --retry 3 --retry-delay 5 "$url/issues/$2.json?include=journals,attachments")" || die "could not fetch issue $2"
+    # Names for the ids in the changes: statuses, and the people of the project (best effort: without the right
+    # to see them, an id stays an id)
+    statuses="$(api "$url/issue_statuses.json" 2>/dev/null | jq -c '[.issue_statuses[] | {key: (.id | tostring), value: .name}] | from_entries' 2>/dev/null || echo '{}')"
+    pid="$(printf '%s' "$issue" | jq -r '.issue.project.id')"
+    people="$(api "$url/projects/$pid/memberships.json?limit=100" 2>/dev/null \
+      | jq -c '[.memberships[] | (.user // .group) | select(. != null) | {key: (.id | tostring), value: .name}] | from_entries' 2>/dev/null || echo '{}')"
+    [ -n "$statuses" ] || statuses='{}'
+    [ -n "$people" ] || people='{}'
+    printf '%s' "$issue" | jq -c --argjson st "$statuses" --argjson pp "$people" '
+      def name(map; v): if v == null or v == "" then "-" else (map[v | tostring] // ("#" + (v | tostring))) end;
+      def field(d):
+        if d.property == "attr" then
+          if d.name == "status_id" then "status: \(name($st; d.old_value)) → \(name($st; d.new_value))"
+          elif d.name == "assigned_to_id" then "assignee: \(name($pp; d.old_value)) → \(name($pp; d.new_value))"
+          elif d.name == "done_ratio" then "done: \(d.old_value // 0)% → \(d.new_value // 0)%"
+          elif d.name == "description" then "description changed"
+          else "\(d.name | sub("_id$"; "") | gsub("_"; " ")): \(d.old_value // "-") → \(d.new_value // "-")" end
+        elif d.property == "attachment" then
+          (if d.new_value then "attachment added: \(d.new_value)" else "attachment removed: \(d.old_value)" end)
+        elif d.property == "cf" then "custom field: \(d.old_value // "-") → \(d.new_value // "-")"
+        else "\(d.property) \(d.name // "")" end;
+      .issue as $i
+      | {date: $i.created_on, author: ($i.author.name // ""), kind: "change", text: "created"},
+        ($i.journals // [] | .[] | . as $j
+          | ((.details // [])[] | {date: $j.created_on, author: ($j.user.name // ""), kind: "change", text: field(.)}),
+            (select((.notes // "") != "" and (.private_notes // false) == false)
+              | {date: .created_on, author: (.user.name // ""), kind: "comment", text: .notes}))'
+    ;;
+  statuses)
+    issue="$(api "$url/issues/$2.json?include=allowed_statuses")" || die "could not fetch issue $2"
+    current="$(printf '%s' "$issue" | jq -r '.issue.status.id')"
+    if printf '%s' "$issue" | jq -e '.issue.allowed_statuses' >/dev/null; then
+      list="$(printf '%s' "$issue" | jq -c '.issue.allowed_statuses')"
+    else
+      list="$(api "$url/issue_statuses.json" | jq -c '.issue_statuses')" || die "could not read the statuses"
+    fi
+    printf '%s' "$list" | jq -c --arg cur "$current" '.[] | {id: (.id | tostring), name, current: ((.id | tostring) == $cur)}'
+    ;;
   *)
-    die "usage: redmine.sh get <id> | comment <id> <file> | mine | status <id> <status> | assignees <id> | assign <id> <who>"
+    die "usage: redmine.sh get <id> | comment <id> <file> | mine | status <id> <status> | assignees <id> | assign <id> <who> | history <id> | statuses <id>"
     ;;
 esac

@@ -45,6 +45,15 @@ sh "$adapter" assign 1234 none && sh "$adapter" get 1234 | jq -e '.assignee == "
 sh "$adapter" assign 1234 99 2>/dev/null && fail "assigning someone outside the project should fail"
 sh "$adapter" assign 1234 Anna 2>/dev/null && fail "assign takes an id, not a name"
 
+# history: the comment, the changes with names for the ids, no private note; statuses: the workflow's, current marked
+hist="$(sh "$adapter" history 1234)"
+printf '%s\n' "$hist" | jq -se 'map(.text) == ["created", "Separator: średnik", "status: New → W toku",
+  "assignee: Anna Nowak → Jan Kowalski"] and .[1].kind == "comment" and .[2].author == "Jan Kowalski"' >/dev/null \
+  || fail "history: $hist"
+sts="$(sh "$adapter" statuses 1234)"
+[ "$(printf '%s\n' "$sts" | jq -sc 'map(.name + (if .current then "*" else "" end))')" = '["W toku","Do testu*","Zamknięty"]' ] \
+  || fail "statuses: $sts"
+
 REDMINE_API_KEY=wrong sh "$adapter" get 1234 2>/dev/null && fail "a wrong key should fail"
 sh "$adapter" get 99 2>/dev/null && fail "a missing issue should fail"
 sh "$adapter" get abc 2>/dev/null && fail "a non-numeric id should fail"

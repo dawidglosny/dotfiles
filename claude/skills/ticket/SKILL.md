@@ -69,6 +69,10 @@ header comment says how. If they are missing it says so: pass that on to the use
 ticket start <tracker> <id>        # prints the ticket JSON and logs stage intake
 ```
 
+Then `ticket handoff <id>`: if it prints a note, the user worked on the ticket before handing it over (the dashboard's
+`g` asks for one). It says what they did and what is left: take it as their words, it outranks your own reading of
+the ticket where they differ, and step 3 continues their branch.
+
 Read the ticket: title, description, comments, labels. Attachments are listed by name and URL; if one matters
 (a screenshot, a spec), tell the user, since downloading it needs the tracker's credentials. Then read CLAUDE.md and the code the ticket is about
 until you know where the change goes and how the area is tested.
@@ -95,7 +99,22 @@ show the exact text, and only on a yes write it to a file and run `ticket commen
 
 `ticket event <id> stage name=branch`
 
-Work in a separate worktree, so other tickets and the user's checkout are untouched:
+Work in a separate worktree, so other tickets and the user's checkout are untouched.
+
+First look for work the user started on the ticket themselves: a branch with the id in its name
+(`git branch -a --format='%(refname:short)' | grep -E '(^|[/_-])<id>([/_-]|$)'`, after `git fetch origin`; a
+`ticket/<id>-…` branch is an earlier run of this skill, which counts too), or the branch the handoff note names.
+- One such branch: continue from it. If it is checked out in the main checkout and `git -C <main checkout> status
+  --porcelain` lists changes, stop and ask the user to commit them (a WIP commit is fine) and say when: a worktree
+  does not see uncommitted changes, and never stash, reset or commit them yourself. Then
+  `git worktree add .claude/worktrees/ticket-<id> -b <branch> <their branch>` (`origin/<their branch>` when it is
+  only on the remote): your branch starts at their last commit, and theirs stays as it is. Read
+  `git log --oneline origin/<base>..<their branch>` and its diff before planning the rest, and say in the plan what
+  is already done.
+- An earlier run's `ticket/<id>-…` whose worktree `.claude/worktrees/ticket-<id>` still exists: work there.
+- Several: ask which one. None: start fresh as below.
+
+Starting fresh:
 - If a worktree tool is available (EnterWorktree), use it with the name `ticket-<id>`, then rename the branch:
   `git branch -m <branch>`.
 - Otherwise: `git worktree add .claude/worktrees/ticket-<id> -b <branch> origin/<base>` (after `git fetch origin`),
@@ -104,7 +123,8 @@ Work in a separate worktree, so other tickets and the user's checkout are untouc
   `git rev-parse --git-path info/exclude` names (local, never committed), so the worktree does not show up as an
   untracked directory in the main checkout.
 
-Log `ticket event <id> branch name=<branch> base=<base> path=<worktree path>`.
+Log `ticket event <id> branch name=<branch> base=<base> path=<worktree path>` (plus `from=<their branch>` when you
+continue the user's work).
 
 ## 4. Implement
 
@@ -194,6 +214,7 @@ the ticket as a comment (show the text, post only on a yes), and to move the tic
 |---|---|
 | `stage` | `name` = intake, clarify, branch, implement, review, mr, done, blocked; `reason` for blocked |
 | `question`, `answer`, `plan`, `note` | `text` |
+| `handoff` | `text` (logged by `ticket handoff <id>`) |
 | `branch` | `name`, `base`, `path` |
 | `commit` | `sha`, `message` |
 | `test` | `command`, `result` (pass / fail), `summary` |
