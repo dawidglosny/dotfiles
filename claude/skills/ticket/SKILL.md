@@ -73,6 +73,11 @@ Then `ticket handoff <id>`: if it prints a note, the user worked on the ticket b
 `g` asks for one). It says what they did and what is left: take it as their words, it outranks your own reading of
 the ticket where they differ, and step 3 continues their branch.
 
+Look for work done on it before: `git log --oneline origin/<base> --grep=<id>` (after `git fetch origin`) and
+`ticket branches <id>` (step 3). If there is some, the ticket is a follow-up: what the description asked for is likely
+done, and what is left is in the comments newer than the last of those commits (`git log -1 --format=%cI`). Lead the
+plan with them, the newest first, and check the rest of the ticket against the code only to say what is done.
+
 Read the ticket: title, description, comments, labels. Attachments are listed by name and URL; if one matters
 (a screenshot, a spec), tell the user, since downloading it needs the tracker's credentials. Then read CLAUDE.md and the code the ticket is about
 until you know where the change goes and how the area is tested.
@@ -113,6 +118,8 @@ none, `(none) TAB checkout=<main checkout> [TAB dirty]`. `dirty` means that chec
   only `remote`): yours starts at their last commit, theirs stays as it is. Read
   `git log --oneline origin/<base>..<their branch>` and its diff before planning, say in the plan what is already
   done, and tell the user to commit to your branch from now on, not theirs.
+- A branch of the user's with nothing beyond `origin/<base>` (`git log origin/<base>..<branch>` is empty): merged
+  already. Start fresh from the base, not from it.
 - Several of the user's: ask which one.
 - `(none)` and `dirty` while the handoff note says they worked on it: the work may be in those uncommitted changes.
   Show `git -C <main checkout> status --short` and ask; if they belong to the ticket, ask the user to put them on a
