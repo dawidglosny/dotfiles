@@ -70,6 +70,53 @@ printf 'Ready for a look\n' > "$tmp/note.md"
 "$ticket" comment 5 "$tmp/note.md" || fail "comment without a started ticket"
 grep -q "^issue comment 5 --body-file $tmp/note.md" "$GH_LOG" || fail "comment: $(cat "$GH_LOG")"
 
+# ticket branches: work already done on a ticket, for /ticket's branch step. A clean ticket: none; the user's branch
+# once, though it is local and on origin; decoys with the id inside another number are not it
+cd "$tmp/site"
+git init -q --bare "$tmp/site-origin.git"
+git remote set-url origin "$tmp/site-origin.git"
+git push -q origin main 2>/dev/null
+printf '.claude/\n' >> "$(git rev-parse --git-path info/exclude)"  # the config and worktrees: not the user's work
+[ "$("$ticket" branches 77)" = "(none)	checkout=$(pwd -P)" ] || fail "branches of a clean ticket: $("$ticket" branches 77)"
+git checkout -q -b feature/77-export
+printf 'half\n' > export.txt && git add export.txt && git -c user.name=t -c user.email=t@t commit -q -m "export: half"
+git push -q -u origin feature/77-export 2>/dev/null
+git branch -q feature/770-other; git branch -q fix-177; git branch -q release/77.1; git branch -q hotfix/2026-77-1
+out="$("$ticket" branches 77)"
+[ "$out" = "feature/77-export	local,remote	checkout=$(pwd -P)" ] || fail "branches of a started ticket: $out"
+printf 'more\n' >> export.txt
+"$ticket" branches 77 | grep -q '	dirty$' || fail "branches should see uncommitted changes: $("$ticket" branches 77)"
+git checkout -q export.txt
+# the agent continues from the user's last commit on a branch of its own; then both are listed
+git worktree add -q .claude/worktrees/ticket-77 -b ticket/77-export feature/77-export
+[ "$(git -C .claude/worktrees/ticket-77 log -1 --format=%s)" = "export: half" ] || fail "the agent's branch should start at the user's commit"
+out="$("$ticket" branches 77)"
+printf '%s\n' "$out" | grep -q "^ticket/77-export	local	checkout=$(pwd -P)/.claude/worktrees/ticket-77$" \
+  && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2 ] || fail "branches after the hand-over: $out"
+RM_OUT="$(git branch -q RM-88-login && "$ticket" branches 88)"
+printf '%s\n' "$RM_OUT" | grep -q '^RM-88-login	local$' || fail "a tracker prefix: $RM_OUT"
+"$ticket" branches '1;x' 2>/dev/null && fail "branches should refuse an odd id"
+git worktree remove --force .claude/worktrees/ticket-77
+git checkout -q main
+git remote set-url origin git@github.com:me/site.git
+
+# g refuses a second agent on a ticket one works on or waits for you on; a finished or stopped one can be resumed
+python3 - "$here/dash" <<'PY' || fail "g with an agent on the ticket"
+import sys; sys.path.insert(0, sys.argv[1]); sys.argv = sys.argv[:1]
+from tui import hand_over
+target = ("/nowhere", "77", "site", "")
+busy = {"stage": "implement", "agent": "waiting", "pane": "3"}
+said = hand_over(target, None, None, None, busy)
+assert said.startswith("an agent is on #77 already (waiting, implement)") and "Enter" in said, said
+stopped = dict(busy, agent=None)
+try:
+    hand_over(target, None, None, None, stopped)  # goes on to ask for the note: there is no screen here
+except AttributeError:
+    pass
+else:
+    raise AssertionError("a stopped agent should be resumable")
+PY
+
 # The global configuration: repositories on gitlab.firma.test use the fake Redmine; "shop" is told to use github
 # there, but its own .claude/ticket.json (redmine) wins; repos.work adds a status; projects_dirs is $tmp
 cat > "$TICKET_GLOBAL_CONFIG" <<EOF

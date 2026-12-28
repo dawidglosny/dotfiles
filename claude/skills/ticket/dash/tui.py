@@ -1213,10 +1213,14 @@ def work_target(item, target, view, snap, screen, attrs, curses):
     return roots[repo], target[1], repo, target[3]
 
 
-def hand_over(target, screen, attrs, curses):
+def hand_over(target, screen, attrs, curses, agent=None):
     """g: a note for the agent (what you did, what is left; it reads it with `ticket handoff`), then /ticket in a
-    new tab. The agent continues your branch if there is one with the id in its name."""
+    new tab. The agent continues your branch if there is one with the id in its name (`ticket branches`), or its
+    own worktree from an earlier run. Not while an agent works on the ticket or waits for you: that would be two."""
     root, tid, _, _ = target
+    if agent and agent["stage"] != "done" and agent["agent"] in ("working", "waiting"):
+        return f"an agent is on #{tid} already ({agent['agent']}, {agent['stage']})" + \
+            (": Enter on the ticket goes to its tab" if agent.get("pane") else "")
     note = ask(screen, attrs, curses, f"note for the agent on #{tid} (what you did, what is left; Enter: none): ")
     if note is None:
         return "hand-over cancelled"
@@ -1346,7 +1350,8 @@ def ui(screen, args):
                 dt.scroll_by(-dt.page())
             elif ch == "g":
                 where = work_target(dt.item, target, view, snap, screen, attrs, curses)
-                view.message = hand_over(where, screen, attrs, curses) if where else "hand-over cancelled"
+                view.message = hand_over(where, screen, attrs, curses, view.agent_of(snap, where[2], where[1])) \
+                    if where else "hand-over cancelled"
                 fetched = 0.0
             elif ch == "G" or key == curses.KEY_END:
                 dt.scroll[dt.focus] = None if dt.focus == "right" else dt.shown.get("left", (0, 0, 0))[1]
@@ -1397,7 +1402,8 @@ def ui(screen, args):
             fetched = 0.0
         elif ch == "g":
             where = work_target(m if view.focus == "mine" else None, target, view, snap, screen, attrs, curses)
-            view.message = hand_over(where, screen, attrs, curses) if where else "hand-over cancelled"
+            view.message = hand_over(where, screen, attrs, curses, view.agent_of(snap, where[2], where[1])) \
+                if where else "hand-over cancelled"
         elif ch == "u":
             mine.refresh(all_roots(snap))
         elif ch == "o" and view.focus == "mine":

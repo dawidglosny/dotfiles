@@ -101,18 +101,23 @@ show the exact text, and only on a yes write it to a file and run `ticket commen
 
 Work in a separate worktree, so other tickets and the user's checkout are untouched.
 
-First look for work the user started on the ticket themselves: a branch with the id in its name
-(`git branch -a --format='%(refname:short)' | grep -E '(^|[/_-])<id>([/_-]|$)'`, after `git fetch origin`; a
-`ticket/<id>-…` branch is an earlier run of this skill, which counts too), or the branch the handoff note names.
-- One such branch: continue from it. If it is checked out in the main checkout and `git -C <main checkout> status
-  --porcelain` lists changes, stop and ask the user to commit them (a WIP commit is fine) and say when: a worktree
-  does not see uncommitted changes, and never stash, reset or commit them yourself. Then
+First look for work already done on the ticket: `ticket branches <id>` (it fetches origin) lists the branches with
+the id in their name, one a line: `<branch> TAB local,remote [TAB checkout=<path> [TAB dirty]]`, or, when there are
+none, `(none) TAB checkout=<main checkout> [TAB dirty]`. `dirty` means that checkout has uncommitted changes.
+- `ticket/<id>-…` checked out in `.claude/worktrees/ticket-<id>`: an earlier run of this skill. Work there. If a
+  branch of the user is listed too and has commits yours lacks (`git log <yours>..<theirs>`), ask before merging them.
+- One other branch: the user's. If it is `dirty`, stop: ask them to commit those changes (a WIP commit is fine) and
+  to tell you when, since a worktree does not see them; never stash, reset or commit them yourself. Log that ask as
+  `ticket event <id> question text="..."`, so the dashboard shows it while you wait. Then
   `git worktree add .claude/worktrees/ticket-<id> -b <branch> <their branch>` (`origin/<their branch>` when it is
-  only on the remote): your branch starts at their last commit, and theirs stays as it is. Read
-  `git log --oneline origin/<base>..<their branch>` and its diff before planning the rest, and say in the plan what
-  is already done.
-- An earlier run's `ticket/<id>-…` whose worktree `.claude/worktrees/ticket-<id>` still exists: work there.
-- Several: ask which one. None: start fresh as below.
+  only `remote`): yours starts at their last commit, theirs stays as it is. Read
+  `git log --oneline origin/<base>..<their branch>` and its diff before planning, say in the plan what is already
+  done, and tell the user to commit to your branch from now on, not theirs.
+- Several of the user's: ask which one.
+- `(none)` and `dirty` while the handoff note says they worked on it: the work may be in those uncommitted changes.
+  Show `git -C <main checkout> status --short` and ask; if they belong to the ticket, ask the user to put them on a
+  branch with the id (`git switch -c feature/<id>-<slug>`, then commit) and run `ticket branches <id>` again.
+- `(none)` otherwise: start fresh.
 
 Starting fresh:
 - If a worktree tool is available (EnterWorktree), use it with the name `ticket-<id>`, then rename the branch:
