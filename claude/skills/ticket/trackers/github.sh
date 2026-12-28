@@ -4,7 +4,8 @@
 #   github.sh get <id>             the issue as normalized JSON (the same shape for every adapter):
 #                                  {"id","title","url","status","author","labels":[],"body","comments":[{"author","date","body"}]}
 #   github.sh comment <id> <file>  posts the file as a comment
-#   github.sh mine                 open issues assigned to you, one JSON object a line: {"id","title","url","status","updated"}
+#   github.sh mine [--all]         open issues assigned to you, one JSON object a line: {"id","title","url","status","updated"};
+#                                  --all: in every repository (one search), with "project": the repository's name
 #   github.sh status <id> <status> GitHub has only open and closed, so the other statuses are labels:
 #                                    closed / done   closes the issue
 #                                    open / todo     reopens it and takes the status labels off
@@ -27,6 +28,13 @@ case "${1:-}" in
     gh issue comment "$2" --body-file "$3"
     ;;
   mine)
+    if [ "${2:-}" = --all ]; then
+      gh search issues --assignee @me --state open --limit 100 --json number,title,url,repository,labels,updatedAt --jq '.[] | {
+        id: (.number | tostring), title, url, project: .repository.name,
+        status: ([.labels[].name] | if length > 0 then join(", ") else "open" end), updated: .updatedAt
+      } | tojson'
+      exit 0
+    fi
     gh issue list --assignee @me --state open --limit 100 --json number,title,url,labels,updatedAt --jq '.[] | {
       id: (.number | tostring), title, url,
       status: ([.labels[].name] | if length > 0 then join(", ") else "open" end), updated: .updatedAt
@@ -52,7 +60,7 @@ case "${1:-}" in
     gh "$@" >/dev/null
     ;;
   *)
-    echo "usage: github.sh get <id> | comment <id> <file> | mine | status <id> <status>" >&2
+    echo "usage: github.sh get <id> | comment <id> <file> | mine [--all] | status <id> <status>" >&2
     exit 1
     ;;
 esac

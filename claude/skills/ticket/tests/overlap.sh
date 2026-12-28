@@ -9,7 +9,7 @@ fake="$skill/trackers/test-fake.sh"
 trap 'rm -rf "$tmp" "$fake"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-export HOME="$tmp/home" XDG_STATE_HOME="$tmp/state"
+export HOME="$tmp/home" XDG_STATE_HOME="$tmp/state" TICKET_GLOBAL_CONFIG="$tmp/no-global.json"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 mkdir -p "$HOME"
 printf '#!/bin/sh\nprintf "{\\"id\\":\\"%%s\\",\\"title\\":\\"Ticket %%s\\",\\"url\\":\\"u\\"}" "$2" "$2"\n' > "$fake"

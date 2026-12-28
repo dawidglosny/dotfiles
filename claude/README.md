@@ -38,9 +38,22 @@ branches of all open tickets of the repository (those whose worktree still exist
 The tab of a `/ticket` session shows `#12 review` (the ticket and its stage) instead of the title, with the usual
 colors: blue working, orange waiting for you, green finished.
 
-### Per repository: `.claude/ticket.json`
+### Configuration: once in the dotfiles, or per repository
 
-All fields are optional; without the file the defaults are guessed from the repository.
+Your settings for all repositories go in **`claude/ticket.local.json`** in the dotfiles. Git ignores it, because
+the dotfiles are public and it holds company addresses; copy
+[`claude/ticket.example.json`](ticket.example.json) and fill it in. A repository gets, each layer over the one
+before: `defaults`, `hosts["<host of its origin>"]` (one entry covers every repository on your company's GitLab),
+`repos["<its folder name>"]`, and finally its own **`.claude/ticket.json`** (for settings the team shares through
+the repository). `"tracker": "none"` marks a repository without tickets. `projects_dirs` (default: the folders of
+`Ctrl+a f`) and `repos[…].path` tell the dashboard where your repositories are. Nothing of it goes into Claude's
+context by itself: the skill runs `ticket config`, which prints what applies in the current repository:
+
+```bash
+~/.claude/skills/ticket/bin/ticket config
+```
+
+The fields (all optional; without them the defaults are guessed from the repository):
 
 ```json
 {
@@ -53,7 +66,8 @@ All fields are optional; without the file the defaults are guessed from the repo
 }
 ```
 
-This repository has its own: the test runs Neovim and WezTerm with the configs of the worktree, because
+`redmine_url` (the Redmine address) and `statuses` (see below) can be set the same way. This repository has its
+own `.claude/ticket.json`: the test runs Neovim and WezTerm with the configs of the worktree, because
 `~/.config/nvim` and `~/.config/wezterm` point at the main checkout.
 
 ### Trackers
@@ -77,13 +91,16 @@ two tickets in a scratch repository (CI runs both).
    security add-generic-password -a "$USER" -s claude-ticket-redmine -w
    ```
    (it asks for the key). On Windows: the `REDMINE_API_KEY` user environment variable.
-2. The address, in `~/.zprofile` (or `"redmine_url"` in the project's `.claude/ticket.json`):
-   ```bash
-   export REDMINE_URL=https://redmine.your-company.com
+2. In `claude/ticket.local.json` in the dotfiles, one entry for your company's GitLab, so every repository on
+   it uses Redmine (plus the branch naming and statuses your team uses; `claude/ticket.example.json` has one):
+   ```json
+   {"hosts": {"gitlab.your-company.com": {"tracker": "redmine", "redmine_url": "https://redmine.your-company.com"}},
+    "projects_dirs": ["~/work"]}
    ```
+   (An exported `REDMINE_URL` still works and wins.) `ticket config` in a project shows the result.
 3. GitLab, once: `glab auth login --hostname gitlab.your-company.com`
-4. In the project, `.claude/ticket.json` with at least `{"tracker": "redmine"}`, plus the branch naming and
-   test commands your team uses.
+4. Per project, only what differs: a test command in `repos["<name>"]`, or a `.claude/ticket.json` in the
+   project if the team wants it there.
 5. A check before the first ticket: `~/.claude/skills/ticket/trackers/redmine.sh get <a ticket number>` prints it
    as JSON. A company certificate the system does not know: `export REDMINE_CURL_OPTS="--cacert /path/ca.pem"`.
 
@@ -109,7 +126,7 @@ ticket status 1234 test     # todo, in_progress, review, test, done, or the trac
 ticket comment 1234 note.md # posts the file as a comment
 ```
 
-`ticket` is `~/.claude/skills/ticket/bin/ticket`. The statuses map to the tracker in `.claude/ticket.json`:
+`ticket` is `~/.claude/skills/ticket/bin/ticket`. The statuses map to the tracker in the configuration:
 `"statuses": {"test": "Do testu", "review": "Code review"}`. Redmine takes the name of a status (any case) and
 reports when its workflow does not allow the change. GitHub has only open and closed: `done` closes, `todo` reopens,
 the others are labels (created when missing; setting one takes the other status labels off). `tests/mine.sh` checks
@@ -125,9 +142,10 @@ this against a fake `gh` and a fake Redmine, and the dashboard's keys in a pseud
 
 The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
 
-- **my tickets**: the open tickets assigned to you in the trackers of your repositories (each repository where
-  `/ticket` or `ticket mine` ran, and the one the dashboard started in), with the agent's stage next to those it
-  works on. Fetched in the background every 3 minutes (`u`: now);
+- **my tickets**: the open tickets assigned to you in the trackers of your repositories (those in `projects_dirs`
+  and `repos[…].path`, those `/ticket` or `ticket mine` ran in, the one the dashboard started in), with the agent's
+  stage next to those it works on. One question per tracker: all your GitHub issues in one search, one call per
+  Redmine. In the background every 3 minutes (`u`: now). Repositories without a tracker are named in orange;
 - a board by who has the next move: **needs you** (questions, blocked, or Claude waiting for a permission),
   **building**, **agent review**, **your review** (a draft PR/MR is open);
 - the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`

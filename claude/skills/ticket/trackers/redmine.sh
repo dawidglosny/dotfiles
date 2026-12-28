@@ -6,7 +6,8 @@
 #                                   {"id","title","url","status","author","labels":[],"body","comments":[{"author","date","body"}]}
 #                                     plus "attachments":[{"name","url"}] (downloading one needs the API key too)
 #   redmine.sh comment <id> <file>  adds the file as a note (comment) to the issue
-#   redmine.sh mine                 open issues assigned to you, one JSON object a line: {"id","title","url","status","updated"}
+#   redmine.sh mine [--all]         open issues assigned to you (in every project, so --all changes nothing), one JSON
+#                                   object a line: {"id","title","url","status","updated","project"}
 #   redmine.sh status <id> <status> sets the status, by its name (any case, e.g. "Do testu") or its number. Redmine
 #                                   skips a change the workflow does not allow without an error, so it is read back
 #
@@ -71,7 +72,8 @@ case "${1:-}" in
     response="$(api --retry 3 --retry-delay 5 "$url/issues.json?assigned_to_id=me&status_id=open&sort=updated_on:desc&limit=100")" \
       || die "could not list your issues from $url"
     printf '%s' "$response" | jq -c --arg url "$url" '.issues[] | {
-      id: (.id | tostring), title: .subject, url: "\($url)/issues/\(.id)", status: (.status.name // ""), updated: .updated_on
+      id: (.id | tostring), title: .subject, url: "\($url)/issues/\(.id)", status: (.status.name // ""), updated: .updated_on,
+      project: (.project.name // "")
     }'
     ;;
   status)

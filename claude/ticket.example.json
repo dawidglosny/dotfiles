@@ -1,0 +1,20 @@
+{
+  "_comment": "Copy to claude/ticket.local.json (git ignores it: the dotfiles are public) and fill in. Read by the /ticket skill and ticket.dash; `ticket config` in a repository shows what applies there. Layers, each over the one before: defaults, hosts[host of origin], repos[folder name], the repository's own .claude/ticket.json.",
+  "defaults": {
+    "base": "main"
+  },
+  "hosts": {
+    "gitlab.example.com": {
+      "tracker": "redmine",
+      "redmine_url": "https://redmine.example.com",
+      "branch": "feature/{id}-{slug}",
+      "commit_ref": "refs #{id}",
+      "statuses": { "in_progress": "W toku", "review": "Code review", "test": "Do testu", "done": "Zamknięty" }
+    }
+  },
+  "repos": {
+    "shop": { "test": "bin/rspec", "path": "~/work/shop" },
+    "playground": { "tracker": "none" }
+  },
+  "projects_dirs": ["~/own/Projects", "~/work"]
+}

@@ -30,7 +30,9 @@ from datetime import datetime
 
 sys.dont_write_bytecode = True  # no __pycache__ next to the skill
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 from server import snapshot  # noqa: E402
+import config as ticket_config  # noqa: E402
 
 REFRESH = 2.0
 MINE_REFRESH = 180.0  # the trackers are asked for your tickets every 3 minutes (u: now)
@@ -132,27 +134,42 @@ def repo_of_cwd():
 
 
 class Mine:
-    """Your tickets from the trackers of the known repositories (`ticket mine --json` in each), fetched in the
-    background: a tracker behind a VPN must not freeze the screen."""
+    """Your tickets from the trackers of the known repositories, fetched in the background: a tracker behind a VPN
+    must not freeze the screen. One `ticket mine --all` per tracker, not per repository: all your GitHub issues in
+    one search, and one call per Redmine (every repository on it would list the same tickets)."""
 
     def __init__(self):
-        self.items, self.errors = [], []
+        self.items, self.errors, self.untracked = [], [], []
         self.loading, self.fetched = False, None
         self._lock = threading.Lock()
 
     def fetch(self, roots):
-        items, errors, seen = [], [], set()
+        groups, untracked = {}, []
         for repo, root in sorted(roots.items()):
+            config = ticket_config.effective(root)
+            tracker = config.get("tracker")
+            if tracker == "none":  # a repository without tickets, set so on purpose
+                continue
+            if not tracker:
+                untracked.append(repo)
+                continue
+            if tracker == "github":
+                key = ("github",)
+            elif tracker == "redmine":
+                key = ("redmine", os.environ.get("REDMINE_URL") or config.get("redmine_url", ""))
+            else:
+                key = (tracker, root)
+            groups.setdefault(key, (tracker, repo, root))
+        items, errors, seen = [], [], set()
+        for tracker, repo, root in groups.values():
             try:
-                out = subprocess.run(["sh", TICKET, "mine", "--json"], cwd=root, capture_output=True, text=True,
-                                     timeout=40)
+                out = subprocess.run(["sh", TICKET, "mine", "--all", "--json"], cwd=root, capture_output=True,
+                                     text=True, timeout=60)
             except (OSError, subprocess.SubprocessError) as error:
-                errors.append(f"{repo}: {error}")
+                errors.append(f"{tracker} ({repo}): {error}")
                 continue
             if out.returncode != 0:
-                message = (out.stderr.strip().splitlines() or ["failed"])[-1]
-                if "no tracker for this repository" not in message:
-                    errors.append(f"{repo}: {message}")
+                errors.append(f"{tracker} ({repo}): " + (out.stderr.strip().splitlines() or ["failed"])[-1])
                 continue
             for line in out.stdout.splitlines():
                 try:
@@ -163,11 +180,18 @@ class Mine:
                     continue
                 key = item.get("url") or f"{root}#{item.get('id')}"
                 if key in seen:
-                    continue  # repositories on the same Redmine list the same tickets
+                    continue
                 seen.add(key)
-                items.append({**item, "repo": repo, "root": root, "key": key})
+                project = item.get("project") or ""
+                if tracker == "github":  # the issue's own repository, when it is cloned here
+                    item_repo, item_root = project or repo, roots.get(project) if project else root
+                else:
+                    item_repo, item_root = repo, root
+                items.append({**item, "repo": item_repo, "root": item_root, "label": project or repo, "key": key})
+        items.sort(key=lambda m: m.get("updated") or "", reverse=True)
         with self._lock:
-            self.items, self.errors, self.loading, self.fetched = items, errors, False, time.time()
+            self.items, self.errors, self.untracked = items, errors, untracked
+            self.loading, self.fetched = False, time.time()
 
     def refresh(self, roots):
         with self._lock:
@@ -217,7 +241,7 @@ class View:
         """The ticket the keys s, c, g and o act on: (repository root, id, repository name, url) or None."""
         if self.focus == "mine":
             m = self.mine_selected(mine)
-            return (m["root"], m["id"], m["repo"], m.get("url", "")) if m else None
+            return (m["root"], m["id"], m["repo"], m.get("url", "")) if m and m["root"] else None
         t = self.selected(snap)
         root = t and snap.get("roots", {}).get(t["repo"])
         return (root, t["id"], t["repo"], t["url"]) if t and root else None
@@ -363,7 +387,7 @@ def mine_box(snap, view, mine, width, cap):
             scroll_to = len(lines)
         line = [("> " if on else "  ", "hi"), (f"#{m.get('id', ''):<7}", "blue"),
                 (f"{(m.get('status') or '')[:status_w]:<{status_w}}  ", "orange"), (m.get("title") or "", "hi"),
-                (f"  {m['repo']}", "dim")]
+                (f"  {m['label']}", "dim")]
         agent = agents.get(f"{m['repo']}/{m.get('id')}")
         if agent:
             st = state(agent)
@@ -371,8 +395,11 @@ def mine_box(snap, view, mine, width, cap):
         lines.append([(text, f"{style}+sel" if on else style) for text, style in line])
     if not ms:
         lines.append([("  loading…" if mine.loading or mine.fetched is None else
-                       "  -- nothing assigned to you --" if snap.get("roots") else
-                       "  -- no repository known yet: run ticket mine in one --", "dim")])
+                       "  -- nothing assigned to you --", "dim")])
+        if mine.untracked and not mine.loading:
+            names = ", ".join(mine.untracked[:6]) + (" …" if len(mine.untracked) > 6 else "")
+            lines.append([(f"  no tracker set for {names}: claude/ticket.local.json in the dotfiles (see ticket.example.json)",
+                           "orange")])
     for error in mine.errors[:2]:
         lines.append([("  ✗ " + error, "red")])
     info = ("loading…" if mine.loading else f"{ago(now - mine.fetched)} ago" if mine.fetched else "")
@@ -619,7 +646,10 @@ def start_ticket(target):
 
 
 def all_roots(snap):
-    roots = dict(snap.get("roots", {}))
+    """The repositories to ask: those of the global configuration and projects_dirs, those /ticket worked in, and
+    the one the dashboard started in."""
+    roots = ticket_config.roots()
+    roots.update(snap.get("roots", {}))
     here = repo_of_cwd()
     if here:
         roots.setdefault(*here)
@@ -673,7 +703,9 @@ def ui(screen, args):
         elif view.focus == "mine" and (ch == "k" or key == curses.KEY_UP) and ms:
             view.mine_sel = ms[max(mi - 1, 0)]["key"]
         elif ch in ("s", "c", "g") and not target:
-            view.message = "no ticket picked" if view.focus == "mine" else "this repository's folder is not known"
+            view.message = ("no ticket picked" if view.focus == "mine" and not m else
+                            "its repository is not cloned here (or not in projects_dirs)" if view.focus == "mine" else
+                            "this repository's folder is not known")
         elif ch == "s":
             view.message = set_status(target, screen, attrs, curses)
             mine.refresh(all_roots(snap))

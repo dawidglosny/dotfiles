@@ -1,7 +1,8 @@
 #!/bin/sh
 # Tests `ticket mine`, `ticket status` and `ticket comment` without a started ticket, on a GitHub repository (a fake
 # gh that logs its arguments) and a Redmine one (redmine_mock.py), the "statuses" mapping in .claude/ticket.json, a
-# worktree finding the main checkout's config, and the "my tickets" panel of the terminal dashboard.
+# worktree finding the main checkout's config, the global configuration (claude/ticket.local.json: hosts, repos,
+# projects_dirs) under the repository's own, and the "my tickets" panel of the terminal dashboard.
 set -eu
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 fail() { printf 'mine test: FAIL %s\n' "$*" >&2; exit 1; }
 ticket="$here/bin/ticket"
-export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home"
+export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home" TICKET_GLOBAL_CONFIG="$tmp/global.json"
 unset WEZTERM_PANE REDMINE_URL REDMINE_API_KEY || true
 
 # A fake gh: logs every call to gh.log, answers the list and the labels of issue 5
@@ -24,6 +25,8 @@ cat > "$tmp/bin/gh" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$GH_LOG"
 case "$1 $2" in
+  "search issues") printf '%s\n' '{"id":"5","title":"Dark \"mode\"","url":"https://github.com/me/site/issues/5","project":"site","status":"test","updated":"2026-12-27T10:00:00Z"}' \
+    '{"id":"9","title":"Elsewhere","url":"https://github.com/me/other/issues/9","project":"other","status":"open","updated":"2026-12-20T10:00:00Z"}' ;;
   "issue list") printf '%s\n' '{"id":"5","title":"Dark \"mode\"","url":"https://github.com/me/site/issues/5","status":"test","updated":"2026-12-27T10:00:00Z"}' \
     '{"id":"7","title":"Footer","url":"https://github.com/me/site/issues/7","status":"open","updated":"2026-12-26T10:00:00Z"}' ;;
   "issue view") printf 'test\nbug\n' ;;
@@ -61,6 +64,25 @@ printf 'Ready for a look\n' > "$tmp/note.md"
 "$ticket" comment 5 "$tmp/note.md" || fail "comment without a started ticket"
 grep -q "^issue comment 5 --body-file $tmp/note.md" "$GH_LOG" || fail "comment: $(cat "$GH_LOG")"
 
+# The global configuration: repositories on gitlab.firma.test use the fake Redmine; "shop" is told to use github
+# there, but its own .claude/ticket.json (redmine) wins; repos.work adds a status; projects_dirs is $tmp
+cat > "$TICKET_GLOBAL_CONFIG" <<EOF
+{"defaults": {"base": "develop"},
+ "hosts": {"gitlab.firma.test": {"tracker": "redmine", "redmine_url": "http://127.0.0.1:$port", "statuses": {"test": "Do testu"}}},
+ "repos": {"shop": {"tracker": "github"}, "work": {"statuses": {"review": "Code review"}}, "loose": {"tracker": "none"}},
+ "projects_dirs": ["$tmp"]}
+EOF
+git init -q -b main "$tmp/work"
+git -C "$tmp/work" remote add origin git@gitlab.firma.test:team/work.git
+git init -q -b main "$tmp/loose"
+cd "$tmp/work"
+cfg="$("$ticket" config)"
+printf '%s' "$cfg" | jq -e '.tracker == "redmine" and .base == "develop" and .statuses == {"test": "Do testu", "review": "Code review"}' \
+  > /dev/null || fail "global config by host and name: $cfg"
+cd "$tmp/site"
+"$ticket" config | jq -e '.tracker == "github" and .base == "develop" and .statuses.review == "needs review"' > /dev/null \
+  || fail "the repository's own file over the global one: $("$ticket" config)"
+
 # shop: on Redmine, "test" mapped to "Do testu"
 python3 -I "$here/tests/redmine_mock.py" "$port" "$tmp/put.json" &
 pid=$!
@@ -70,7 +92,11 @@ mkdir -p "$tmp/shop/.claude"
 printf '{"tracker": "redmine", "redmine_url": "http://127.0.0.1:%s", "statuses": {"test": "Do testu"}}\n' "$port" \
   > "$tmp/shop/.claude/ticket.json"
 cd "$tmp/shop"
+"$ticket" config | jq -e '.tracker == "redmine"' > /dev/null || fail "the repository's tracker over repos.shop"
 export REDMINE_API_KEY=test-key-123
+cd "$tmp/work" # no file of its own: tracker and address from hosts
+"$ticket" mine | grep -q '^#1260 ' || fail "mine through the global config: $("$ticket" mine 2>&1)"
+cd "$tmp/shop"
 "$ticket" mine | grep -q '^#1260     W toku           Błąd logowania$' || fail "redmine mine: $("$ticket" mine 2>&1)"
 "$ticket" status 1234 test | grep -q 'ticket: #1234 -> Do testu' || fail "redmine status"
 jq -e '.issue.status_id == 3' "$tmp/put.json" > /dev/null || fail "redmine status body: $(cat "$tmp/put.json")"
@@ -86,10 +112,14 @@ printf 'implement\n' > "$XDG_STATE_HOME/claude-ticket/shop/1234/stage"
 tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl" | grep -q '"type":"status","name":"w toku"' \
   || fail "status event: $(tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl")"
 
-# The dashboard: my tickets from both repositories, the agent's stage next to #1234
+# The dashboard: one search for all GitHub issues (#9 of a repository not cloned here too), one call for the
+# Redmine of shop and work, the agent's stage next to #1234; loose (tracker none) is not asked
+: > "$GH_LOG"
 cd "$tmp"
 frame="$(python3 "$here/dash/tui.py" --once 140x30 --focus mine)"
-for want in '[0] my tickets (4)' '> #1234' '#5      test' 'Dark "mode"  site' 'Błąd logowania  shop' '· agent: implement' \
+[ "$(grep -c '^search issues' "$GH_LOG")" = 1 ] && ! grep -q '^issue list' "$GH_LOG" || fail "GitHub asked more than once: $(cat "$GH_LOG")"
+for want in '[0] my tickets (4)' '#5      test' 'Dark "mode"  site' 'Elsewhere  other' 'Błąd logowania  shop' \
+  '· agent: implement' \
   ' TICKETS '; do
   printf '%s\n' "$frame" | grep -qF -- "$want" || fail "dashboard has no '$want':
 $frame"

@@ -16,7 +16,7 @@ cleanup() {
 
 fail() { printf 'dash test: FAIL %s\n' "$*" >&2; exit 1; }
 
-export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home"
+export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home" TICKET_GLOBAL_CONFIG="$tmp/no-global.json"
 mkdir -p "$HOME/.cache/wezterm-claude"
 root="$XDG_STATE_HOME/claude-ticket/shop"
 

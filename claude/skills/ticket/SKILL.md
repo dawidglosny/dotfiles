@@ -28,7 +28,9 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
 
 ## 0. Setup
 
-Read `.claude/ticket.json` in the repository if it exists. Every field is optional:
+Run `ticket config`: it prints the repository's configuration as JSON, its own `.claude/ticket.json` over the
+user's global settings (by the repository's name and the host of its origin). Do not read those files yourself.
+Every field is optional:
 
 ```json
 {
@@ -43,8 +45,9 @@ Read `.claude/ticket.json` in the repository if it exists. Every field is option
 ```
 
 Defaults when a field is missing:
-- `tracker`: `github` when `git remote get-url origin` is on github.com; otherwise ask the user which tracker.
-  Adapters available: the `trackers/` directory of this skill.
+- `tracker`: `github` when `git remote get-url origin` is on github.com (`ticket config` already says so);
+  otherwise ask the user which tracker, and tell them it can be set for good in `claude/ticket.local.json` in
+  their dotfiles (`claude/ticket.example.json` shows how). Adapters available: the `trackers/` directory.
 - `base`: the remote's default branch: `git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`, or,
   when that is not set, the `ref: refs/heads/<name>` line of `git ls-remote --symref origin HEAD`.
 - `branch`: `ticket/{id}-{slug}`, where `{slug}` is 3 to 5 lowercase words from the title joined with `-`.
@@ -57,7 +60,7 @@ Defaults when a field is missing:
 A ticket URL: take the id from it, and the tracker from its form: `github.com/<owner>/<repo>/issues/<n>` is
 `github`, `<host>/issues/<n>` on any other host is `redmine` (with `REDMINE_URL` = `https://<host>` unless it is set).
 
-For `redmine` the adapter needs `REDMINE_URL` and an API key (`REDMINE_API_KEY`, or the macOS Keychain); its
+For `redmine` the adapter needs the address (`redmine_url` in the configuration, or `REDMINE_URL`) and an API key (`REDMINE_API_KEY`, or the macOS Keychain); its
 header comment says how. If they are missing it says so: pass that on to the user, never ask for the key in chat.
 
 ## 1. Intake

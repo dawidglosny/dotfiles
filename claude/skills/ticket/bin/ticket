@@ -5,9 +5,12 @@
 #   ticket start <tracker> <id>            fetch the ticket, save it and log "start"; prints the ticket JSON
 #   ticket event <id> <type> [key=value]…  append an event; type "stage" with name=<stage> also sets the stage
 #   ticket comment <id> <file>             post a comment to the ticket (the skill asks you first)
-#   ticket mine [--json]                   open tickets assigned to you in this repository's tracker
+#   ticket config                          this repository's /ticket configuration (lib/config.py: the repository's
+#                                          .claude/ticket.json over claude/ticket.local.json in the dotfiles)
+#   ticket mine [--all] [--json]           open tickets assigned to you in this repository's tracker (--all: in all
+#                                          its projects, e.g. every GitHub repository)
 #   ticket status <id> <status>            set the ticket's status in the tracker: todo, in_progress, review, test,
-#                                          done, or the tracker's own name; "statuses" in .claude/ticket.json maps
+#                                          done, or the tracker's own name; "statuses" in the configuration maps
 #                                          them, e.g. {"test": "Do testu"} (Redmine) or {"review": "needs review"}
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
@@ -28,8 +31,8 @@
 # its overlaps are written to ~/.cache/wezterm-claude/<pane>.ticket (see wezterm/attention.lua).
 #
 # Trackers: trackers/<name>.sh next to bin/, with "get <id>" (prints normalized JSON), "comment <id> <file>", "mine"
-# (JSON lines) and "status <id> <status>". The tracker of a repository: "tracker" in .claude/ticket.json, else github
-# when origin is on github.com.
+# (JSON lines) and "status <id> <status>". The tracker of a repository: "tracker" in its configuration (ticket config),
+# else github when origin is on github.com.
 
 set -eu
 
@@ -58,31 +61,49 @@ repo_root() {
   esac
 }
 
-# A string from .claude/ticket.json: config_string <key> [<object>] ("key": "value", inside "object": {…} if given)
+# Python 3 under any of its names (python3 on macOS/Linux, py or python in Git Bash on Windows), or nothing
+find_python() {
+  for py in python3 python py; do
+    command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null \
+      && { printf '%s' "$py"; return; }
+  done
+}
+
+# The repository's configuration as JSON (lib/config.py merges the global file in); without Python only the
+# repository's own .claude/ticket.json. Call it in the main shell, so the helpers below find it in $CONFIG.
+CONFIG=""
+load_config() {
+  py="$(find_python)"
+  if [ -n "$py" ]; then
+    CONFIG="$("$py" "$here/lib/config.py")" || CONFIG="{}"
+  else
+    CONFIG="$(cat "$(repo_root)/.claude/ticket.json" 2>/dev/null || echo '{}')"
+  fi
+}
+
+# A string from the configuration: config_string <key> [<object>] ("key": "value", inside "object": {…} if given)
 config_string() {
-  f="$(repo_root)/.claude/ticket.json"
-  [ -f "$f" ] || return 0
-  awk -v key="$1" -v obj="${2:-}" 'BEGIN { RS = "\001" } {
+  [ -n "$CONFIG" ] || load_config
+  printf '%s' "$CONFIG" | awk -v key="$1" -v obj="${2:-}" 'BEGIN { RS = "\001" } {
     s = $0
     if (obj != "") { i = index(s, "\"" obj "\""); if (!i) exit; s = substr(s, i); s = substr(s, 1, index(s, "}")) }
     if (match(s, "\"" key "\"[ \t\r\n]*:[ \t\r\n]*\"[^\"]*\"")) {
       v = substr(s, RSTART, RLENGTH); sub(/^[^:]*:[ \t\r\n]*"/, "", v); sub(/"$/, "", v); print v
     }
-  }' "$f"
+  }'
 }
 
-# The values of "statuses" in .claude/ticket.json, one a line
+# The values of "statuses" in the configuration, one a line
 config_status_values() {
-  f="$(repo_root)/.claude/ticket.json"
-  [ -f "$f" ] || return 0
-  awk 'BEGIN { RS = "\001" } {
+  [ -n "$CONFIG" ] || load_config
+  printf '%s' "$CONFIG" | awk 'BEGIN { RS = "\001" } {
     i = index($0, "\"statuses\""); if (!i) exit
     s = substr($0, i); s = substr(s, index(s, "{") + 1); s = substr(s, 1, index(s, "}") - 1)
     while (match(s, ":[ \t\r\n]*\"[^\"]*\"")) {
       v = substr(s, RSTART, RLENGTH); sub(/^:[ \t\r\n]*"/, "", v); sub(/"$/, "", v); print v
       s = substr(s, RSTART + RLENGTH)
     }
-  }' "$f"
+  }'
 }
 
 # The tracker of this repository
@@ -91,14 +112,17 @@ repo_tracker() {
   if [ -z "$t" ]; then
     case "$(git remote get-url origin 2>/dev/null || true)" in *github.com[:/]*) t=github ;; esac
   fi
-  [ -n "$t" ] || die "no tracker for this repository: set \"tracker\" in .claude/ticket.json (adapters: $(ls "$here/trackers" | sed 's/\.sh$//' | tr '\n' ' '))"
+  [ -n "$t" ] || die "no tracker for this repository: set \"tracker\" for it in claude/ticket.local.json in the dotfiles (by its name under \"repos\" or the host of its origin under \"hosts\"), or in its .claude/ticket.json (adapters: $(ls "$here/trackers" | sed 's/\.sh$//' | tr '\n' ' '))"
   printf '%s' "$t"
 }
 
-# Runs a tracker adapter with the repository's config file, so it finds it from a worktree too
+# Runs a tracker adapter with the repository's configuration: redmine_url as REDMINE_URL (an exported REDMINE_URL
+# wins, as before)
 run_adapter() {
   script="$(adapter "$1")"
   shift
+  url="$(config_string redmine_url)"
+  if [ -z "${REDMINE_URL:-}" ] && [ -n "$url" ]; then REDMINE_URL="$url"; export REDMINE_URL; fi
   TICKET_CONFIG="$(repo_root)/.claude/ticket.json" sh "$script" "$@"
 }
 
@@ -250,6 +274,7 @@ case "$cmd" in
     [ $# -eq 2 ] || die "usage: ticket start <tracker> <id>"
     tracker="$1" id="$2"
     adapter "$tracker" >/dev/null
+    load_config
     dir="$(ticket_dir "$id")"
     mkdir -p "$dir"
     remember_root
@@ -292,18 +317,24 @@ case "$cmd" in
   comment)
     [ $# -eq 2 ] || die "usage: ticket comment <id> <file>"
     [ -f "$2" ] || die "no such file: $2"
+    load_config
     dir="$(ticket_dir "$1")"
     if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
     run_adapter "$tracker" comment "$1" "$2"
     if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" comment file="$2"; fi
     ;;
   mine)
+    load_config
     tracker="$(repo_tracker)"
     remember_root
-    if [ "${1:-}" = --json ]; then
-      run_adapter "$tracker" mine
+    all="" json=""
+    for arg in "$@"; do
+      case "$arg" in --all) all=--all ;; --json) json=1 ;; *) die "usage: ticket mine [--all] [--json]" ;; esac
+    done
+    if [ -n "$json" ]; then
+      run_adapter "$tracker" mine $all
     else
-      list="$(run_adapter "$tracker" mine)"
+      list="$(run_adapter "$tracker" mine $all)"
       [ -n "$list" ] || { echo "ticket: no open tickets assigned to you ($tracker)"; exit 0; }
       printf '%s\n' "$list" | while IFS= read -r line; do
         printf '#%-8s %-16s %s\n' "$(printf '%s' "$line" | json_field - id)" \
@@ -314,6 +345,7 @@ case "$cmd" in
   status)
     [ $# -eq 2 ] || die "usage: ticket status <id> <status>"
     case "$2" in *'"'* | *'\'*) die "invalid status: $2" ;; esac
+    load_config
     dir="$(ticket_dir "$1")"
     if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
     target="$(config_string "$2" statuses)"
@@ -324,6 +356,11 @@ case "$cmd" in
     run_adapter "$tracker" status "$1" "$target"
     if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" status name="$target"; fi
     printf 'ticket: #%s -> %s\n' "$1" "$target"
+    ;;
+  config)
+    repo_root >/dev/null
+    load_config
+    printf '%s\n' "$CONFIG"
     ;;
   show)
     [ $# -eq 1 ] || die "usage: ticket show <id>"
@@ -345,11 +382,7 @@ case "$cmd" in
     done
     ;;
   dash)
-    # Python 3 under any of its names (python3 on macOS/Linux, py or python in Git Bash on Windows)
-    for py in python3 python py; do
-      command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null && break
-      py=""
-    done
+    py="$(find_python)"
     [ -n "$py" ] || die "the dashboard needs Python 3.8 or later"
     if [ "${1:-}" = --web ]; then
       shift
@@ -358,7 +391,7 @@ case "$cmd" in
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac
