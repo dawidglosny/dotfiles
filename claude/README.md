@@ -109,6 +109,23 @@ two tickets in a scratch repository (CI runs both).
 
 Ask first whether your company allows sending its code and tickets to Claude.
 
+### Pushing over SSH
+
+The agent pushes and opens the MR itself, but it cannot type a key's passphrase. On macOS keep the key in the
+SSH agent with the passphrase in the Keychain, so no push asks for it again (yours and the agent's). Once:
+
+```bash
+ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+```
+
+and in `~/.ssh/config`:
+
+```
+Host *
+  UseKeychain yes
+  AddKeysToAgent yes
+```
+
 ### Sandbox
 
 When Claude Code runs Bash in its sandbox, `/ticket` cannot write its event log (the dashboard shows nothing, or

@@ -155,7 +155,9 @@ continue the user's work).
 
 - Follow the repository's conventions (CLAUDE.md, the code around the change).
 - Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`.
-  After each: `ticket event <id> commit sha=<short sha> message="<subject>"`.
+  After each: `ticket event <id> commit sha=<short sha> message="<subject>"`, and tell the user in a line or two
+  what changed where: `src/utils/general.helper.ts: drops the Interia crumb by its id, keeps the first one left`.
+  They follow the work from these lines, without reading the diff.
 - Make sure the tests run **the worktree's code**, not an installed or linked copy (a config symlinked from
   `~/.config`, a globally installed package, a running dev server from the main checkout). If the test command
   would pick up such a copy, point it at the worktree (an environment variable, a path argument) and say so.
@@ -187,10 +189,18 @@ Log rounds as `ticket event <id> review round=1 findings=<n>`.
 
 `ticket event <id> stage name=mr`
 
+First one stop for the user: what changed, a line per file (what and why), `git diff --stat origin/<base>...`, the
+tests and the review's outcome, and the worktree path if they want to look at the diff themselves. Ask once:
+push and open the draft PR/MR? On a yes do all of it yourself, below; on changes asked for, make them, commit and
+ask again. Log the question and the answer (`question`, `answer`).
+
 Run `ticket overlap <id>`: each line is another open ticket and the files both change. List them in the PR/MR
 under "Open points" (`#15 changes orders.ts too: merge order matters`).
 
-Push: `git push -u origin <branch>`. Then open a draft, depending on `git remote get-url origin`:
+Push: `git push -u origin <branch>`. If SSH refuses the key (`Permission denied (publickey)`), the key has a
+passphrase and is not in the SSH agent, and you cannot type it: ask the user to load it once in their own
+terminal (on macOS `ssh-add --apple-use-keychain <key>`; the dotfiles' `claude/README.md` shows how to keep it
+loaded), then push again yourself. Then open a draft, depending on `git remote get-url origin`:
 - GitHub: `gh pr create --draft --base <base> --title "<title>" --body-file <file>`
 - GitLab: `glab mr create --draft -s <branch> -b <base> -t "<title>" --description-file <file> --yes`
   (glab older than 1.115 has no `--description-file`: use `-d "$(cat <file>)"`). Never `--fill`, it pushes by itself.
