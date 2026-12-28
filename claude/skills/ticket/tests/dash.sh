@@ -86,6 +86,17 @@ $frame"
 done
 [ "$(printf '%s\n' "$frame" | wc -l | tr -d ' ')" = 40 ] || fail "terminal frame is not 40 rows"
 python3 "$here/dash/tui.py" --once 70x14 > /dev/null || fail "terminal frame on a small terminal"
+# The flow above the board: a lane per open ticket (1251 waits for you, 1234's agent works on towards mr), the
+# newest events under it; on a tall terminal all of them, on a short one the newest; none on a small one
+tall="$(python3 "$here/dash/tui.py" --once 160x50 --select shop/1234)"
+for want in '╭─flow · 2 open' 'intake ' ' done ' '·─────────────────?' '#1251 Walidacja NIP                needs you' \
+  '────────●≈∼~∼≈' '> #1234 Eksport' '#1234  ● finding_answer F1 · fixed'; do
+  printf '%s\n' "$tall" | grep -qF -- "$want" || fail "the flow has no '$want':
+$tall"
+done
+feed() { printf '%s\n' "$1" | grep -cE '^│ [0-9]{2}:[0-9]{2}  #' || true; }
+[ "$(feed "$tall")" = 3 ] && [ "$(feed "$frame")" = 1 ] || fail "the flow's events: $(feed "$tall") tall, $(feed "$frame") short"
+python3 "$here/dash/tui.py" --once 70x24 | grep -qF 'flow' && fail "the flow on a small terminal"
 TERM=xterm-256color python3 - "$here/dash/tui.py" <<'PY' || fail "terminal keys (see above)"
 import fcntl, os, pty, re, select, struct, sys, termios, time
 pid, fd = pty.fork()

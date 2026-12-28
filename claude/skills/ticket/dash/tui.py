@@ -2,6 +2,7 @@
 """ticket.dash in the terminal (`ticket dash`, Ctrl+a t in WezTerm): the same data as the web page (server.snapshot),
 drawn with curses in the terminal's own colors, so in WezTerm it has the zenbones palette of Neovim.
 
+  ╭ flow ─ a lane per open ticket through the stages, ● the agent at work ≈, ? waits for you; the newest events ╮
   ┌[0] my tickets ─ assigned to you in the trackers of your repositories ┐
   ┌[1] needs you┐┌[2] building┐┌[3] agent review┐┌[4] your review┐   tickets by who has the next move
   ┌[5] ticket #1234 ─ stages, event log (replay) ┐┌[6] review [7] diff [8] tests┐
@@ -402,6 +403,7 @@ class View:
         self.message = ""
         self.detail = None  # the ticket screen (Detail) while it is open
         self.activity = Activity()
+        self.phase = None  # the step of the flow's animation (None: from the clock; --once: 0)
 
     def visible(self, snap):
         ts = [t for t in snap["tickets"]
@@ -603,6 +605,81 @@ def side_lines(t):
         if x.get("summary"):
             lines.append([("     " + x["summary"], "dim")])
     return lines
+
+
+WAVE = "≈∼~∼"
+
+
+def flow_strip(snap, view, width, height):
+    """The flow above the board: every open ticket a lane through the stages, its marker where it is (● the agent
+    at work, pulsing, with a wave running to the next stage; ? it waits for you, blinking; ✗ blocked; ✓ done), and
+    the newest events of all tickets flowing under it. [] when there is no room or nothing open."""
+    tickets = [t for t in view.visible(snap) if not t["archived"]]
+    if not tickets or height < 26 or width < 60:
+        return []
+    order = {"waiting": 0, "blocked": 1, "working": 2, "idle": 3, "done": 4}
+    tickets.sort(key=lambda t: (order[state(t)], -(t["updated"] or 0)))
+    tall = height >= 46  # a short terminal: two lanes and the newest event, so the board keeps its room
+    lanes = tickets[:4 if tall else 2]
+    feed_n = 3 if tall else 1
+    phase = int(time.time() * 4) if view.phase is None else view.phase
+    now, stages = snap["now"], snap["stages"]
+    inner = width - 4
+    label_w = min(46, inner * 2 // 5)
+    track_w = inner - label_w - 2
+    xs = [round(i * (track_w - 1) / (len(stages) - 1)) for i in range(len(stages))]
+
+    names = [" "] * track_w
+    for i, s in enumerate(stages):  # each name starts at its stage (the last one ends there), cut before the next
+        start = min(xs[i], track_w - len(s))
+        room = (xs[i + 1] - start - 1) if i + 1 < len(stages) else track_w - start
+        for j, ch in enumerate(s[:max(0, room)]):
+            names[start + j] = ch
+    lines = [[("".join(names), "dim")]]
+
+    for t in lanes:
+        st = state(t)
+        k = stages.index(t["stage"]) if t["stage"] in stages else \
+            max([stages.index(s) for s in t["durations"] if s in stages] or [0])
+        cells = [(" ", None)] * track_w
+        for x in range(xs[k] + 1):
+            cells[x] = ("·" if x in xs else "─", "dim")
+        pulse = phase % 2 == 0
+        mark = {"working": ("●" if pulse else "○", "blue+bold"), "waiting": ("?", "orange+bold" if pulse else "orange"),
+                "blocked": ("✗", "red+bold"), "done": ("✓", "green+bold"), "idle": ("○", "dim")}[st]
+        cells[xs[k]] = mark
+        if st == "working" and k + 1 < len(stages):  # the work flowing on to the next stage
+            for x in range(xs[k] + 1, xs[k + 1]):
+                cells[x] = (WAVE[(x - phase) % len(WAVE)], "blue")
+        track = []
+        for ch, style in cells:  # neighbours of one style as one segment
+            if track and track[-1][1] == style:
+                track[-1] = (track[-1][0] + ch, style)
+            else:
+                track.append((ch, style))
+        sel = t["key"] == view.sel
+        age = ago(now - (t["updated"] or now))
+        what = {"waiting": "needs you", "blocked": "blocked", "done": "done", "working": age,
+                "idle": f"idle {age}"}[st]
+        label = clip([("> " if sel else "  ", "hi"), (f"#{t['id']} ", STYLE_OF_STATE[st]),
+                      (t["title"] or "(no title)", "hi" if sel else "fg")], label_w - len(what) - 2)
+        label += [(" " * (label_w - length(label) - len(what)), None), (what, STYLE_OF_STATE[st])]
+        lines.append(track + [("  ", None)] + label)
+
+    seen = {t["key"]: t for t in tickets}
+    feed = sorted(((e.get("ts") or "", t, e) for t in seen.values() for e in t["events"]
+                   if e.get("type") not in ("stage",)), key=lambda x: x[0], reverse=True)[:feed_n]
+    if feed and tall:
+        lines.append([("─" * inner, "line")])
+    for ts, t, e in feed:
+        kind = e.get("type", "")
+        icon, style = ("?", "orange") if kind in ("question", "answer") else \
+            ("◆", "blue") if kind in ("status", "comment", "assign") else ("●", STYLE_OF_TYPE.get(kind, "dim"))
+        lines.append([(hhmm(ts) + "  ", "dim"), (f"#{t['id']:<6}", "fg"), (icon + " ", style),
+                      (f"{kind:<14} ", style), (event_text(e), "dim")])
+    more = len(tickets) - len(lanes)
+    title = [("flow", "hi"), (f" · {len(tickets)} open" + (f", {more} more on the board" if more > 0 else ""), "dim")]
+    return boxed(title, lines, width, len(lines) + 2, corners="╭╮╰╯")
 
 
 def mine_box(snap, view, mine, width, cap):
@@ -851,6 +928,9 @@ def board_frame(snap, view, width, height, mine=None):
              (time.strftime("%H:%M", time.localtime(now)), "hi")]
     head = clip(head, width - length(right) - 1)
     rows = [head + [(" " * (width - length(head) - length(right)), None)] + right, []]
+
+    # The flow of the agents' work, above the board
+    rows += flow_strip(snap, view, width, height)
 
     # My tickets in the trackers, above the board
     if mine is not None:
@@ -1445,6 +1525,7 @@ def main():
         size = args[args.index("--once") + 1] if len(args) > args.index("--once") + 1 else "140x45"
         width, height = (int(n) for n in size.split("x"))
         view = View()
+        view.phase = 0
         if "--select" in args:
             view.sel = args[args.index("--select") + 1]
         if "--focus" in args:

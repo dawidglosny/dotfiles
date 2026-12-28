@@ -148,6 +148,10 @@ this against a fake `gh` and a fake Redmine, and the dashboard's keys in a pseud
 
 The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
 
+- **flow**, at the top: every open ticket a lane through the stages (intake → … → done), its marker where it is: `●`
+  the agent at work, pulsing, with a wave running on to the next stage; `?` it waits for you, blinking; `✗`
+  blocked; `✓` done. Under the lanes the newest events of all tickets (`●` the agent, `◆` the tracker, `?` a
+  question). Those that need you come first; on a short terminal two lanes and one event, on a small one none;
 - **my tickets**: the open tickets assigned to you in the trackers of your repositories (those in `projects_dirs`
   and `repos[…].path`, those `/ticket` or `ticket mine` ran in, the one the dashboard started in), with the agent's
   stage next to those it works on. One question per tracker: all your GitHub issues in one search, one call per
