@@ -1003,7 +1003,7 @@ def board_frame(snap, view, width, height, mine=None):
         foot = [(" TICKETS ", "mode"), (f" {where[0] if where else m['label'] if m else '-'} ", "seg"),
                 (f" #{m['id']} {m.get('status', '')} " if m else "", "bar")]
         keys = view.message or view.activity.recent() or \
-            "j/k move · enter open · s status · c comment · A assignee · g hand to agent · o browser · u reload · tab board · q quit"
+            "j/k move · enter open · s status · c comment · A assignee · g hand to agent · x close run · o browser · u reload · tab board · q quit"
     else:
         foot = [(f" {mode} ", "mode"), (f" {sel['repo'] if sel else '-'} ", "seg"),
                 (f" #{sel['id']} {sel['stage']} " if sel else "", "bar")]
@@ -1570,8 +1570,10 @@ def ui(screen, args):
         elif ch == "f":
             repos = ["all"] + sorted({x["repo"] for x in snap["tickets"]})
             view.repo = repos[(repos.index(view.repo) + 1) % len(repos)] if view.repo in repos else "all"
-        elif ch == "x" and view.focus == "board":
-            view.message = close_run(t, snap.get("roots", {}).get(t["repo"]) if t else None, confirm)
+        elif ch == "x":  # on the board the selected run; in my tickets the run of the selected ticket, if any
+            run = t if view.focus == "board" else (view.agent_of(snap, target[2], target[1]) if target else None)
+            view.message = close_run(run, snap.get("roots", {}).get(run["repo"]) if run else None, confirm) \
+                if run or view.focus == "board" else "no /ticket run on this ticket"
             fetched = 0.0
         elif ch == "a":
             view.archived = not view.archived
