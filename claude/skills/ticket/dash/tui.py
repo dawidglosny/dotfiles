@@ -1293,7 +1293,7 @@ def work_target(item, target, view, snap, screen, attrs, curses):
     return roots[repo], target[1], repo, target[3]
 
 
-def hand_over(target, screen, attrs, curses, agent=None):
+def hand_over(target, screen, attrs, curses, agent=None, title=""):
     """g: a note for the agent (what you did, what is left; it reads it with `ticket handoff`), then /ticket in a
     new tab. The agent continues your branch if there is one with the id in its name (`ticket branches`), or its
     own worktree from an earlier run. Not while an agent works on the ticket or waits for you: that would be two."""
@@ -1314,7 +1314,7 @@ def hand_over(target, screen, attrs, curses, agent=None):
             os.unlink(path)
         if not ok:
             return f"✗ {line}"
-    return start_ticket(target)
+    return start_ticket(target, title)
 
 
 def go_to_agent(agent):
@@ -1332,9 +1332,10 @@ def go_to_agent(agent):
     return ""
 
 
-def start_ticket(target):
-    """/ticket <id> in Claude Code, in a new WezTerm tab in the repository."""
-    root, tid, _, _ = target
+def start_ticket(target, title=""):
+    """/ticket <id> in Claude Code, in a new WezTerm tab in the repository. The run is logged with the new tab's pane
+    (`ticket handed`), so the board shows it at once with the agent's state, also when the agent cannot log."""
+    root, tid, _, url = target
     if not all(c.isalnum() or c in "-_" for c in tid):
         return f"✗ odd ticket id: {tid}"
     if not (os.environ.get("WEZTERM_PANE") and shutil.which("wezterm")):
@@ -1342,10 +1343,15 @@ def start_ticket(target):
     shell = os.environ.get("SHELL")
     command = [shell, "-lc", f"claude '/ticket {tid}'"] if shell else ["claude", f"/ticket {tid}"]
     try:
-        subprocess.run(["wezterm", "cli", "spawn", "--cwd", root, "--", *command], capture_output=True, timeout=10,
-                       check=True)
+        pane = subprocess.run(["wezterm", "cli", "spawn", "--cwd", root, "--", *command], capture_output=True,
+                              text=True, timeout=10, check=True).stdout.strip()
     except (OSError, subprocess.SubprocessError) as error:
         return f"✗ wezterm: {error}"
+    if pane.isdigit():
+        fields = [f"{k}={v}" for k, v in (("title", title), ("url", url)) if v]
+        ok, line = run_ticket(root, "handed", tid, pane, *fields)
+        if not ok:
+            return f"/ticket {tid} started in a new tab, not on the board: {line}"
     return f"/ticket {tid} started in a new tab"
 
 
@@ -1430,8 +1436,8 @@ def ui(screen, args):
                 dt.scroll_by(-dt.page())
             elif ch == "g":
                 where = work_target(dt.item, target, view, snap, screen, attrs, curses)
-                view.message = hand_over(where, screen, attrs, curses, view.agent_of(snap, where[2], where[1])) \
-                    if where else "hand-over cancelled"
+                view.message = hand_over(where, screen, attrs, curses, view.agent_of(snap, where[2], where[1]),
+                                         (dt.item or {}).get("title", "")) if where else "hand-over cancelled"
                 fetched = 0.0
             elif ch == "G" or key == curses.KEY_END:
                 dt.scroll[dt.focus] = None if dt.focus == "right" else dt.shown.get("left", (0, 0, 0))[1]
@@ -1482,8 +1488,10 @@ def ui(screen, args):
             fetched = 0.0
         elif ch == "g":
             where = work_target(m if view.focus == "mine" else None, target, view, snap, screen, attrs, curses)
-            view.message = hand_over(where, screen, attrs, curses, view.agent_of(snap, where[2], where[1])) \
-                if where else "hand-over cancelled"
+            item = m if view.focus == "mine" else view.selected(snap)
+            view.message = hand_over(where, screen, attrs, curses, view.agent_of(snap, where[2], where[1]),
+                                     (item or {}).get("title", "")) if where else "hand-over cancelled"
+            fetched = 0.0
         elif ch == "u":
             mine.refresh(all_roots(snap))
         elif ch == "o" and view.focus == "mine":

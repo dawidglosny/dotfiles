@@ -172,7 +172,8 @@ two, `j`/`k` and `ctrl-d`/`ctrl-u` scroll, `Enter` goes to the agent's WezTerm t
 On the board and on the ticket screen alike: `s` sets the status (picked from the allowed ones), `c` writes a
 comment in `$EDITOR`, `A` assigns it (the project's people, filtered by typing, plus "me" and "nobody"), and `g`
 hands it to an agent: it asks for a note on what you did and what is left, then starts `/ticket <id>` in a new
-WezTerm tab. A Redmine ticket does not say which repository it belongs to: when several repositories share the
+WezTerm tab. The ticket is on the board at once, with that tab's state (working, or needs you while Claude asks
+something or waits for a permission), also before the agent logs anything itself. A Redmine ticket does not say which repository it belongs to: when several repositories share the
 Redmine and no agent works on the ticket yet, `g` first asks which one (filter by typing; the last pick for the same
 Redmine project comes first, kept in `~/.local/state/claude-ticket/repos.json`), and until then the dashboard shows
 the project, not a guessed repository. The agent reads the note and continues your branch (one with the id in its name) from your last

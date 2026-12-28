@@ -19,6 +19,7 @@
 #   ticket statuses <id>                   the statuses it can move to: {"id","name","current"} JSON lines
 #   ticket handoff <id> [<file>]           with a file: a note for the agent that takes the ticket over (what you did,
 #                                          what is left); without: prints the note once, for /ticket, and logs it
+#   ticket handed <id> <pane> [k=v]…     the dashboard started an agent on it in that WezTerm pane: logs "start"
 #   ticket branches <id>                   branches that work on the ticket already (a name like feature/1234-x,
 #                                          1234-x, RM-1234, ticket/1234-…), one a line: <branch> TAB <local,remote>
 #                                          [TAB checkout=<path> [TAB dirty]]; dirty = that checkout has uncommitted
@@ -405,6 +406,22 @@ case "$cmd" in
       cat "$dir/handoff.read.md"
     fi
     ;;
+  handed)
+    # The dashboard handed the ticket to an agent in WezTerm pane <pane>: the run shows on the board at once, with
+    # the agent's state from its pane, even before (or without) the agent logging anything itself
+    [ $# -ge 2 ] || die "usage: ticket handed <id> <pane> [key=value]..."
+    id="$1" pane="$2"
+    shift 2
+    case "$pane" in '' | *[!0-9]*) die "invalid pane: $pane" ;; esac
+    dir="$(ticket_dir "$id")"
+    mkdir -p "$dir"
+    remember_root
+    [ -f "$dir/stage" ] || printf 'intake\n' > "$dir/stage"
+    WEZTERM_PANE="$pane"
+    log_event "$dir" "$id" start by=dashboard "$@"
+    write_pane "$dir" force
+    printf 'ticket: #%s handed to the agent in pane %s\n' "$id" "$pane"
+    ;;
   config)
     repo_root >/dev/null
     load_config
@@ -470,7 +487,7 @@ case "$cmd" in
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

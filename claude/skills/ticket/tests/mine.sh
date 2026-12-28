@@ -117,6 +117,26 @@ else:
     raise AssertionError("a stopped agent should be resumable")
 PY
 
+# A ticket handed to an agent is on the board at once, with the new tab's pane, before the agent logs anything (a
+# sandbox may keep it from writing the state); the agent's state comes from the pane: waiting -> needs you
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/wezterm.log"\necho 42\n' "$tmp" > "$tmp/bin/wezterm"
+chmod +x "$tmp/bin/wezterm"
+mkdir -p "$HOME/.cache/wezterm-claude" && printf 'waiting 1\n' > "$HOME/.cache/wezterm-claude/42"
+WEZTERM_PANE=9 python3 - "$here/dash" "$PWD" <<'PY' || fail "a handed ticket on the board"
+import sys; sys.path.insert(0, sys.argv[1]); root = sys.argv[2]; sys.argv = sys.argv[:1]
+from tui import start_ticket
+from server import snapshot
+said = start_ticket((root, "91", "site", "https://github.com/me/site/issues/91"), "Eksport do PDF")
+assert said == "/ticket 91 started in a new tab", said
+t = {x["key"]: x for x in snapshot()["tickets"]}["site/91"]
+assert (t["title"], t["pane"], t["agent"], t["column"], t["stage"]) == \
+    ("Eksport do PDF", "42", "waiting", "you", "intake"), t
+PY
+grep -q "spawn --cwd $PWD -- .*claude '/ticket 91'" "$tmp/wezterm.log" || fail "spawn: $(cat "$tmp/wezterm.log")"
+grep -q '^91	intake' "$HOME/.cache/wezterm-claude/42.ticket" || fail "the pane's ticket for the tab"
+"$ticket" handed 91 'x;y' 2>/dev/null && fail "handed should refuse an odd pane"
+rm -rf "$XDG_STATE_HOME/claude-ticket/site/91" "$tmp/bin/wezterm"
+
 # The global configuration: repositories on gitlab.firma.test use the fake Redmine; "shop" is told to use github
 # there, but its own .claude/ticket.json (redmine) wins; repos.work adds a status; projects_dirs is $tmp
 cat > "$TICKET_GLOBAL_CONFIG" <<EOF
