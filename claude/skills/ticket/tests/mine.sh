@@ -370,7 +370,7 @@ s = json.load(open(path))
 home = os.path.expanduser("~")
 assert s["hooks"] == {"Stop": []}, s
 assert s["sandbox"]["excludedCommands"] == ["docker *", "~/.claude/skills/ticket/bin/ticket *",
-    f"{home}/.claude/skills/ticket/bin/ticket *", "git push *", "glab *", "gh *"], s
+    f"{home}/.claude/skills/ticket/bin/ticket *", "git commit *", "git push *", "glab *", "gh *"], s
 assert s["sandbox"]["filesystem"]["allowWrite"] == ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"], s
 assert [f for f in os.listdir(os.path.dirname(path)) if f.startswith("settings.json.bak-")], "no backup"
 assert "has all of it already" in run("y")

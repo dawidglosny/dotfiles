@@ -156,6 +156,9 @@ continue the user's work).
 
 - Follow the repository's conventions (CLAUDE.md, the code around the change).
 - Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`.
+  Commit with `git -C <worktree> commit -m …` on its own, never after `cd … &&` (see step 6: a chain stays in the
+  sandbox, where a hook running lint-staged or the linter may fail). If a hook still fails only for the sandbox,
+  say so with `ticket sandbox` (see above); never `--no-verify`.
   After each: `ticket event <id> commit sha=<short sha> message="<subject>"`, and tell the user in a line or two
   what changed where: `app/exports/order_csv.rb: prices with a decimal comma, through the locale helper`.
   They follow the work from these lines, without reading the diff.
@@ -198,7 +201,7 @@ ask again. Log the question and the answer (`question`, `answer`).
 Run `ticket overlap <id>`: each line is another open ticket and the files both change. Tell the user (step 7):
 the merge order may matter.
 
-Run the push and the `gh`/`glab` command each on its own, from the worktree as the working directory (or
+Run the commit, the push and the `gh`/`glab` command each on its own, from the worktree as the working directory (or
 `git -C <worktree> push …`), never chained after `cd … &&`: the sandbox lets a command out only when every part of
 it is allowed, so a chain stays inside even where the user allowed `git push` and `glab`. The same goes for
 `ticket` itself: run it alone, by its full path.

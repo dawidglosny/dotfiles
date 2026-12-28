@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """`ticket sandbox`: adds to Claude Code's settings what /ticket needs when Bash runs in the sandbox, after the user
 says y in the terminal: write access to the ticket state, and the commands that must run outside the sandbox
-(the ticket helper for the Redmine key in the Keychain, git push over SSH, gh/glab for TLS). Entries already there
+(the ticket helper for the Redmine key in the Keychain, git commit for the repository's hooks (lint-staged reads
+~/.npmrc), git push over SSH, gh/glab for TLS). Entries already there
 are kept; the file is backed up first. Commands outside the sandbox still go through the permission rules.
 
 sandbox.py [--settings <file>]   (default ~/.claude/settings.json)
@@ -17,7 +18,8 @@ import time
 
 WRITE = ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"]
 SKILL = "~/.claude/skills/ticket"
-COMMANDS = [f"{SKILL}/bin/ticket *", os.path.expanduser(SKILL) + "/bin/ticket *", "git push *", "glab *", "gh *"]
+COMMANDS = [f"{SKILL}/bin/ticket *", os.path.expanduser(SKILL) + "/bin/ticket *", "git commit *", "git push *", "glab *",
+            "gh *"]
 
 
 def main():

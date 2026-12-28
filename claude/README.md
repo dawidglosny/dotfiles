@@ -129,7 +129,8 @@ Host *
 ### Sandbox
 
 When Claude Code runs Bash in its sandbox, `/ticket` cannot write its event log (the dashboard shows nothing, or
-only `intake`), read the Redmine key from the Keychain, push over SSH or open the MR. Let only those through, in
+only `intake`), read the Redmine key from the Keychain, commit where a hook runs the linter (lint-staged cannot read
+`~/.npmrc`), push over SSH or open the MR. Let only those through, in
 your own terminal:
 
 ```bash
@@ -144,7 +145,7 @@ there stay, and it makes a backup. It adds:
   "sandbox": {
     "filesystem": {"allowWrite": ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"]},
     "excludedCommands": ["~/.claude/skills/ticket/bin/ticket *", "/Users/<you>/.claude/skills/ticket/bin/ticket *",
-                         "git push *", "glab *", "gh *"]
+                         "git commit *", "git push *", "glab *", "gh *"]
   }
 }
 ```
@@ -153,8 +154,8 @@ The commands in `excludedCommands` run outside the sandbox and still ask as your
 new Claude Code session.
 
 `glab` and `gh` also need to be out of the sandbox for TLS: inside it they fail with `x509: OSStatus -26276`.
-A command leaves the sandbox only when every part of it matches, so `cd x && git push` stays inside; the skill
-runs them on their own. A repository's commit hook that runs the linter may need `git commit *` too. Settings your company manages can
+A command leaves the sandbox only when every part of it matches, so `cd x && git commit` stays inside; the skill
+runs them on their own (`git -C <worktree> commit …`). Settings your company manages can
 override these; `/sandbox` in Claude Code shows what applies. Without them the agent gives you the command of each
 blocked step to run yourself (`! <command>` in its prompt).
 
