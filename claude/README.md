@@ -141,7 +141,9 @@ only `intake`), read the Redmine key from the Keychain, push over SSH or open th
 }
 ```
 
-A repository's commit hook that runs the linter may need `git commit *` too. Settings your company manages can
+`glab` and `gh` also need to be out of the sandbox for TLS: inside it they fail with `x509: OSStatus -26276`.
+A command leaves the sandbox only when every part of it matches, so `cd x && git push` stays inside; the skill
+runs them on their own. A repository's commit hook that runs the linter may need `git commit *` too. Settings your company manages can
 override these; `/sandbox` in Claude Code shows what applies. Without them the agent gives you the command of each
 blocked step to run yourself (`! <command>` in its prompt).
 

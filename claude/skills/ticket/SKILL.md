@@ -156,7 +156,7 @@ continue the user's work).
 - Follow the repository's conventions (CLAUDE.md, the code around the change).
 - Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`.
   After each: `ticket event <id> commit sha=<short sha> message="<subject>"`, and tell the user in a line or two
-  what changed where: `src/utils/general.helper.ts: drops the Interia crumb by its id, keeps the first one left`.
+  what changed where: `app/exports/order_csv.rb: prices with a decimal comma, through the locale helper`.
   They follow the work from these lines, without reading the diff.
 - Make sure the tests run **the worktree's code**, not an installed or linked copy (a config symlinked from
   `~/.config`, a globally installed package, a running dev server from the main checkout). If the test command
@@ -164,7 +164,7 @@ continue the user's work).
 - Run the tests and the lint. Log every run:
   `ticket event <id> test command="<cmd>" result=pass|fail summary="<e.g. 41 passed, 2 failed: test_x, test_y>"`.
 - Repeat until they pass. Tests that already failed on the base branch: check that with a run on the base, log it
-  as `ticket event <id> note text="pre-existing failure: ..."` and say so in the PR/MR.
+  as `ticket event <id> note text="pre-existing failure: ..."` and tell the user.
 
 ## 5. Review
 
@@ -182,7 +182,7 @@ For every finding it returns:
    Every finding gets an answer; none is dropped silently.
 
 Run the tests again after the fixes. If something high or medium was fixed, run a second review round (round=2)
-limited to the new commits. At most two rounds; whatever is still open goes to the PR/MR as an open point.
+limited to the new commits. At most two rounds; whatever is still open you tell the user (step 7).
 Log rounds as `ticket event <id> review round=1 findings=<n>`.
 
 ## 6. PR / MR
@@ -194,8 +194,12 @@ tests and the review's outcome, and the worktree path if they want to look at th
 push and open the draft PR/MR? On a yes do all of it yourself, below; on changes asked for, make them, commit and
 ask again. Log the question and the answer (`question`, `answer`).
 
-Run `ticket overlap <id>`: each line is another open ticket and the files both change. List them in the PR/MR
-under "Open points" (`#15 changes orders.ts too: merge order matters`).
+Run `ticket overlap <id>`: each line is another open ticket and the files both change. Tell the user (step 7):
+the merge order may matter.
+
+Run the push and the `gh`/`glab` command each on its own, from the worktree as the working directory (or
+`git -C <worktree> push …`), never chained after `cd … &&`: the sandbox lets a command out only when every part of
+it is allowed, so a chain stays inside even where the user allowed `git push` and `glab`.
 
 Push: `git push -u origin <branch>`. If SSH refuses the key (`Permission denied (publickey)`), the key has a
 passphrase and is not in the SSH agent, and you cannot type it: ask the user to load it once in their own
@@ -207,24 +211,16 @@ loaded), then push again yourself. Then open a draft, depending on `git remote g
   A self-hosted GitLab needs `glab auth login --hostname <host>` once; if glab is not logged in, tell the user.
 - Anything else: stop after the push and give the user the branch name.
 
-Title: the ticket title, with the ticket reference (`#12`, `refs #1234`). Body:
+Title: the ticket title, with the ticket reference (`#12`, `refs #1234`). Body: short and plain, like a commit
+message, for the colleague who reviews it: the ticket link, then in one to three sentences what now works and
+where the change is, in the language of the repository's recent commits. No headings, no test report, no review findings, no open points: those are for the user, in
+step 7.
 
 ```markdown
 Ticket: <url>
 
-## What and why
-<2-4 sentences>
-
-## How it was tested
-- <command>: <result>
-
-## Review by an agent
-| # | Finding | Outcome |
-|---|---|---|
-| F1 | <summary> | fixed in <sha> / rejected: <reason> |
-
-## Open points
-- <anything left for the human reviewer, or "none">
+The order export now writes prices with a decimal comma, as Excel expects: `OrderCsv` formats them through the
+locale helper instead of `to_s`.
 ```
 
 Log `ticket event <id> mr url=<url>`.
@@ -233,7 +229,8 @@ Log `ticket event <id> mr url=<url>`.
 
 `ticket event <id> stage name=done`
 
-Tell the user, briefly: the PR/MR link, what to look at first in the review, the open points, and the worktree
+Tell the user, briefly: the PR/MR link, what to look at first in the review, the open points (findings left open, other tickets
+changing the same files, tests that failed before), and the worktree
 path (they can remove it with `git worktree remove <path>` once the PR/MR is merged). Offer to post the link to
 the ticket as a comment (show the text, post only on a yes), and to move the ticket to review with
 `ticket status <id> review` (only on a yes; it changes the ticket for everyone).
