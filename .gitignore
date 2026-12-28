@@ -3,6 +3,7 @@
 wezterm/stickers/.current
 # Stickers are usually third-party artwork and the repo is public: images stay local only
 wezterm/stickers/*.png
+wezterm/stickers/wallpaper/
 # /ticket settings with company addresses (the repo is public); claude/ticket.example.json shows the format
 claude/ticket.local.json
 __pycache__/

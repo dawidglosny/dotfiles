@@ -44,7 +44,8 @@ local colors = {
 -- Sticker in the bottom right corner like in Doki Theme: a cut-out character on a transparent background, dimmed
 -- so it does not distract from the code. Neovim has a transparent background, so it also shows under the code.
 -- Random by default, separately for every window. To change it: :Sticker in Neovim (a specific one, random or none),
--- the choice is saved to stickers/.current (outside git).
+-- the choice is saved to stickers/.current (outside git): the image in the first line, the place in the second.
+-- Place: :Sticker corner (default) or :Sticker wallpaper (big, slightly right of the center).
 -- No sticker at all: STICKER = nil. More visible: a higher opacity (1.0 = full colors).
 local STICKER = {
   dir = wezterm.config_dir .. '/stickers',
@@ -58,10 +59,14 @@ local STICKER = {
   -- From the right edge of the window in columns: past the statusline there is still the right padding (20 px) and
   -- a partial column (the window rarely divides evenly into cells), so 3 columns keep the sticker above the bar.
   right_offset = 3,
+  wallpaper_size = 0.8, -- part of the window the wallpaper takes, 1.0 = as big as fits
+  wallpaper_shift = 0.1, -- to the right of the center, as a part of the window width (0 = centered, never past the edge)
+  wallpaper_opacity = 0.12, -- lower than in the corner, because the code is on top of it
 }
 local STICKER_STATE = STICKER and STICKER.dir .. '/.current'
 local NO_STICKER = 'none'
 local RANDOM_STICKER = 'random'
+local CORNER, WALLPAPER = 'corner', 'wallpaper'
 
 -- Width and height from the PNG header (IHDR starts at byte 17)
 local function png_size(path)
@@ -73,12 +78,14 @@ local function png_size(path)
   return string.unpack('>I4I4', header, 17)
 end
 
--- Choice from :Sticker (stickers/.current) or STICKER.default: a file name, 'random' or 'none'
+-- Choice from :Sticker (stickers/.current) or STICKER.default: a file name, 'random' or 'none',
+-- and the place: 'corner' or 'wallpaper'
 local function read_choice()
   local f = io.open(STICKER_STATE, 'r')
   local chosen = f and f:read('l') or STICKER.default
+  local place = f and f:read('l') or CORNER
   if f then f:close() end
-  return chosen
+  return chosen, place
 end
 
 -- A sticker shared by all windows, or nil (turned off, picked per window, or the file is gone)
@@ -99,8 +106,29 @@ local function sticker_files()
   return files
 end
 
-local function sticker_layer(file)
+-- window is needed only for the wallpaper: its size in pixels follows the window size
+local function sticker_layer(file, window)
   local path = STICKER.dir .. '/' .. file
+  if window then
+    -- A sharper version for the big size, if there is one: stickers/wallpaper/<same name>
+    local big = STICKER.dir .. '/wallpaper/' .. file
+    if png_size(big) then path = big end
+    local w, h = png_size(path)
+    local dims = window:get_dimensions()
+    local scale = STICKER.wallpaper_size * math.min(dims.pixel_width / w, dims.pixel_height / h)
+    local shift = math.min(STICKER.wallpaper_shift * dims.pixel_width, (dims.pixel_width - w * scale) / 2)
+    return {
+      source = { File = path },
+      width = math.floor(w * scale) .. 'px',
+      height = math.floor(h * scale) .. 'px',
+      repeat_x = 'NoRepeat',
+      repeat_y = 'NoRepeat',
+      horizontal_align = 'Center',
+      horizontal_offset = math.floor(shift) .. 'px',
+      vertical_align = 'Middle',
+      opacity = STICKER.wallpaper_opacity,
+    }
+  end
   local w, h = png_size(path)
   return {
     source = { File = path },
@@ -116,24 +144,27 @@ local function sticker_layer(file)
   }
 end
 
-local function background_with(file)
+local function background_with(file, window)
   -- Custom background layers replace the theme background, so the first layer is its color
   return {
     { source = { Color = BACKGROUND }, width = '100%', height = '100%' },
-    sticker_layer(file),
+    sticker_layer(file, window),
   }
 end
 
 -- Random mode: every window draws its own sticker, different from the other windows when possible, and keeps
 -- it until it closes (wezterm.GLOBAL survives config reloads). Works by overriding the window config,
 -- called on every status update; when the sticker is already set, it does nothing.
+-- The wallpaper is also set per window, because its size depends on the window size.
 local function apply_window_sticker(window)
   if not STICKER then return end
   local id = tostring(window:window_id())
   local overrides = window:get_config_overrides() or {}
 
-  if read_choice() ~= RANDOM_STICKER then
-    -- shared sticker or none: an override from random mode would cover it
+  local chosen, place = read_choice()
+  local shared = current_sticker()
+  if chosen ~= RANDOM_STICKER and not (shared and place == WALLPAPER) then
+    -- shared sticker in the corner or none: an override from random or wallpaper mode would cover it
     if overrides.background then
       overrides.background = nil
       window:set_config_overrides(overrides)
@@ -141,7 +172,7 @@ local function apply_window_sticker(window)
     return
   end
 
-  local file = wezterm.GLOBAL['sticker_' .. id]
+  local file = shared or wezterm.GLOBAL['sticker_' .. id]
   if not file or not png_size(STICKER.dir .. '/' .. file) then
     local taken = {}
     for _, other in ipairs(wezterm.gui.gui_windows()) do
@@ -168,8 +199,13 @@ local function apply_window_sticker(window)
   end
 
   local current = overrides.background and overrides.background[2]
-  if current and current.source and current.source.File == STICKER.dir .. '/' .. file then return end
-  overrides.background = background_with(file)
+  local background = background_with(file, place == WALLPAPER and window or nil)
+  local same = current and current.source and current.source.File == background[2].source.File
+  for _, field in ipairs({ 'height', 'horizontal_align', 'horizontal_offset', 'opacity' }) do
+    same = same and current[field] == background[2][field]
+  end
+  if same then return end
+  overrides.background = background
   window:set_config_overrides(overrides)
 end
 
@@ -181,15 +217,18 @@ if STICKER then
   wezterm.on('user-var-changed', function(window, _, name, raw)
     if name ~= 'sticker' then return end
     local value = raw:match('^[^#]*')
-    local valid = value == NO_STICKER or value == RANDOM_STICKER
+    local is_place = value == CORNER or value == WALLPAPER
+    local valid = is_place or value == NO_STICKER or value == RANDOM_STICKER
       or (value:match('^[^/\\]+%.png$') and png_size(STICKER.dir .. '/' .. value))
     if not valid then
       window:toast_notification('WezTerm', 'No sticker ' .. value, nil, 3000)
       return
     end
+    local chosen, place = read_choice()
+    if is_place then place = value else chosen = value end
     local f = io.open(STICKER_STATE, 'w')
     if not f then return end
-    f:write(value, '\n')
+    f:write(chosen, '\n', place, '\n')
     f:close()
     if value == RANDOM_STICKER then -- :Sticker random draws again, only in this window
       local id = tostring(window:window_id())
@@ -215,9 +254,9 @@ function M.apply(config)
   config.initial_cols = 150
   config.initial_rows = 42
 
-  -- Shared sticker (pinned with :Sticker); in random mode every window sets its own
+  -- Shared sticker (pinned with :Sticker); in random and wallpaper mode every window sets its own
   local sticker = STICKER and current_sticker()
-  if sticker then config.background = background_with(sticker) end
+  if sticker and select(2, read_choice()) ~= WALLPAPER then config.background = background_with(sticker) end
 
   config.use_fancy_tab_bar = false
   config.tab_bar_at_bottom = true

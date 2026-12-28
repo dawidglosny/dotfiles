@@ -123,7 +123,8 @@ which is set on the first status update of a new window.
 **Changing the sticker** in Neovim: `:Sticker` (or `:sticker`) shows a list: random, "no sticker" and the
 `stickers/*.png` files. `:Sticker cat` pins a specific one in all windows (Tab completes names),
 `:Sticker random` goes back to per-window random and immediately picks a different one in the window you call it from,
-`:Sticker none` turns it off. Neovim sends the
+`:Sticker none` turns it off. `:Sticker wallpaper` shows the sticker big, slightly right of the center, sized to the window,
+`:Sticker corner` moves it back; the place applies to every sticker, also a random one. Neovim sends the
 name to WezTerm as the user variable `sticker` (OSC 1337, like `IS_NVIM` from smart-splits), and WezTerm
 saves the choice to `stickers/.current` (outside git) and reloads its config. The change applies to every
 window right away and survives a restart.
@@ -135,13 +136,17 @@ The options are in the `STICKER` table in `appearance.lua`:
 | `default` | used until `:Sticker` picks something: `'random'` or a file name, e.g. `'cat.png'` |
 | `height` | height in pixels; the width follows the image proportions |
 | `opacity` | 0.2 subtle, 1.0 full colors |
+| `wallpaper_size` | part of the window the wallpaper takes, 1.0 = as big as fits |
+| `wallpaper_shift` | how far right of the center, as a part of the window width (0 = centered) |
+| `wallpaper_opacity` | opacity after `:Sticker wallpaper` |
 | `bottom_offset` | rows above the bottom of the window (3 = above the Neovim statusline) |
 | `right_offset` | columns from the right edge of the window (3 = within the statusline) |
 
 `STICKER = nil` turns stickers off completely (`:Sticker` then changes nothing). After a change: `Ctrl+a R`.
 
 A new sticker must be a PNG with a transparent background. Such files can be dropped into `stickers/`
-and appear in the `:Sticker` list right away.
+and appear in the `:Sticker` list right away. A bigger, sharper version for `:Sticker wallpaper` can go to
+`stickers/wallpaper/` under the same name (also outside git).
 Artwork on a solid background (e.g. a character on a gray background) is turned into a sticker by a script:
 
 ```sh

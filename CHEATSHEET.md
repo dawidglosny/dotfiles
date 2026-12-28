@@ -48,8 +48,8 @@ Two leaders:
 | `!command` | runs a command in the shell |
 | `/ide`, `/clear`, `/help` | connects to Neovim, clears the conversation, shows help |
 | `/ticket 123` | takes ticket 123 to a draft PR/MR: plan and questions, worktree, code and tests, review by a second agent; its tab shows `#123 review`, `⚠` = another ticket changes the same files ([claude/README.md](claude/README.md)) |
-| `Ctrl+a t` or `~/.claude/skills/ticket/bin/ticket dash` | your tickets from the tracker and all `/ticket` sessions in the terminal: board, stage times, event log with replay, findings, diff (`--web`: in the browser) |
-| `ticket mine` · `ticket status 123 test` · `ticket comment 123 file` | your open tickets, set a status (todo, in_progress, review, test, done), post a comment; any tracker |
+| `Ctrl+a t` or `~/.claude/skills/ticket/bin/ticket dash` | your tickets from the tracker and all `/ticket` sessions in the terminal: board, stage times, event log with replay, findings, diff (`--web`: in the browser). `Enter` opens a ticket (text, comments), `s` status, `c` comment, `A` assignee |
+| `ticket mine` · `ticket status 123 test` · `ticket comment 123 file` · `ticket assign 123 me` | your open tickets, set a status (todo, in_progress, review, test, done), post a comment, assign (an id from `ticket assignees 123`, me, none); any tracker |
 
 ---
 
@@ -247,6 +247,6 @@ Every opened file stays in the background and shows up in the bar at the top (`�
 | `:Fidget history` | earlier notifications (the popups in the top right corner disappear after a few seconds) |
 | `:Hardtime toggle` | turn hints for shorter motions off / on (e.g. "Use D instead of d$") |
 | `:Doctor` | check the whole config |
-| `:Sticker` | change the sticker in the bottom right corner of WezTerm (random by default, separate in every window); `:Sticker cat` pins one in all windows (Tab completes), `:Sticker random` picks another in this window, `:Sticker none` turns it off |
+| `:Sticker` | change the sticker in the bottom right corner of WezTerm (random by default, separate in every window); `:Sticker cat` pins one in all windows (Tab completes), `:Sticker random` picks another in this window, `:Sticker none` turns it off. `:Sticker wallpaper` shows it big, slightly right of the center, `:Sticker corner` moves it back |
 | `:FormatToggle` | turn format on save off / on |
 | `:Mason`, `:Lazy` | LSP servers, plugins |
