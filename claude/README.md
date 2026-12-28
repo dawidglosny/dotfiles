@@ -124,6 +124,9 @@ The same commands for every tracker (in a repository; the tracker as `/ticket` p
 ticket mine                 # the open tickets assigned to you
 ticket status 1234 test     # todo, in_progress, review, test, done, or the tracker's own status name
 ticket comment 1234 note.md # posts the file as a comment
+ticket view 1234            # the ticket as the tracker has it now (JSON): text, comments, assignee
+ticket assignees 1234       # who it can be assigned to (Redmine: the project's members; GitHub: logins)
+ticket assign 1234 5        # an id from assignees, me, or none
 ```
 
 `ticket` is `~/.claude/skills/ticket/bin/ticket`. The statuses map to the tracker in the configuration:
@@ -151,9 +154,15 @@ The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
 - the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
   of its worktree with the files another ticket changes too, and the test runs.
 
-Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `s` sets the status in the tracker,
-`c` writes a comment in `$EDITOR`, `g` starts `/ticket <id>` in a new WezTerm tab in the repository. `s` and `c` show
-what they will send and post only after `y`. `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
+Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `Enter` opens the ticket window over the board,
+like Telescope in Neovim: my tickets on the left (`j`/`k` move, `/` filters as you type), the selected ticket on the
+right (its text, attachments and comments, fresh from the tracker; Easy Redmine's HTML as plain text; `ctrl-d`/`ctrl-u`
+scroll it, `r` reloads), and the **activity** below. `s` sets the status in the tracker, `c` writes a comment in
+`$EDITOR`, `A` assigns it (a list of the project's people to filter by typing, plus "me" and "nobody"), `g` starts
+`/ticket <id>` in a new WezTerm tab in the repository; on the board and in the window alike. `s`, `c` and `A` show
+what they will send and change the tracker only after `y`; then it runs in the background and the activity shows it:
+`⋯` while it runs, `✓` with the result, or `✗` with the tracker's error; the ticket on the right reloads, so a new
+comment or assignee shows at once. Outside the window the footer shows the last step for a few seconds. `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
 `less`, `o` opens the ticket and `p` the PR/MR in the browser, `f` the next repository, `a` shows merged tickets
 (done, worktree removed), `w` the web version, `q` quits. It refreshes itself every 2 seconds.
 

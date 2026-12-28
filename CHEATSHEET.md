@@ -48,7 +48,7 @@ Two leaders:
 | `!command` | runs a command in the shell |
 | `/ide`, `/clear`, `/help` | connects to Neovim, clears the conversation, shows help |
 | `/ticket 123` | takes ticket 123 to a draft PR/MR: plan and questions, worktree, code and tests, review by a second agent; its tab shows `#123 review`, `⚠` = another ticket changes the same files ([claude/README.md](claude/README.md)) |
-| `Ctrl+a t` or `~/.claude/skills/ticket/bin/ticket dash` | your tickets from the tracker and all `/ticket` sessions in the terminal: board, stage times, event log with replay, findings, diff (`--web`: in the browser). `Enter` opens a ticket (text, comments), `s` status, `c` comment, `A` assignee |
+| `Ctrl+a t` or `~/.claude/skills/ticket/bin/ticket dash` | your tickets from the tracker and all `/ticket` sessions in the terminal: board, stage times, event log with replay, findings, diff (`--web`: in the browser). `Enter` the ticket window (list left, ticket right, `/` filter, activity below), `s` status, `c` comment, `A` assignee |
 | `ticket mine` · `ticket status 123 test` · `ticket comment 123 file` · `ticket assign 123 me` | your open tickets, set a status (todo, in_progress, review, test, done), post a comment, assign (an id from `ticket assignees 123`, me, none); any tracker |
 
 ---

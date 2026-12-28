@@ -11,6 +11,8 @@
 #                                    open / todo     reopens it and takes the status labels off
 #                                    anything else   the label of that name (created when missing); the other status
 #                                                    labels (TICKET_STATUS_LABELS, one a line) come off
+#   github.sh assignees <id>       who the issue can be assigned to, one JSON object a line: {"id","name"} (logins)
+#   github.sh assign <id> <who>    makes <who> (a login, "me" or "none") the only assignee
 set -eu
 
 command -v gh >/dev/null || { echo "github.sh: gh is missing (brew install gh, then gh auth login)" >&2; exit 1; }
@@ -18,8 +20,9 @@ command -v gh >/dev/null || { echo "github.sh: gh is missing (brew install gh, t
 case "${1:-}" in
   get)
     # -c: compact, one line; the ticket script reads the title and url from it
-    gh issue view "$2" --json number,title,url,state,author,labels,body,comments --jq '{
+    gh issue view "$2" --json number,title,url,state,author,assignees,labels,body,comments --jq '{
       id: (.number | tostring), title, url, status: .state, author: .author.login,
+      assignee: ([.assignees[].login] | join(", ")),
       labels: [.labels[].name], body,
       comments: [.comments[] | {author: .author.login, date: .createdAt, body}]
     } | tojson'
@@ -59,8 +62,24 @@ case "${1:-}" in
     [ $# -gt 3 ] || exit 0
     gh "$@" >/dev/null
     ;;
+  assignees)
+    # {owner}/{repo}: gh fills in the repository of the current directory
+    gh api --paginate 'repos/{owner}/{repo}/assignees' --jq '.[] | {id: .login, name: .login} | tojson'
+    ;;
+  assign)
+    id="$2" who="${3:-}"
+    [ -n "$who" ] || { echo "github.sh: usage: assign <id> <login|me|none>" >&2; exit 1; }
+    [ "$who" = me ] && who="$(gh api user --jq .login)"
+    set -- issue edit "$id"
+    for login in $(gh issue view "$id" --json assignees --jq '.assignees[].login'); do
+      [ "$login" = "$who" ] || set -- "$@" --remove-assignee "$login"
+    done
+    [ "$who" = none ] || set -- "$@" --add-assignee "$who"
+    [ $# -gt 3 ] || exit 0
+    gh "$@" >/dev/null
+    ;;
   *)
-    echo "usage: github.sh get <id> | comment <id> <file> | mine [--all] | status <id> <status>" >&2
+    echo "usage: github.sh get <id> | comment <id> <file> | mine [--all] | status <id> <status> | assignees <id> | assign <id> <who>" >&2
     exit 1
     ;;
 esac

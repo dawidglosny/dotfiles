@@ -7,22 +7,29 @@ drawn with curses in the terminal's own colors, so in WezTerm it has the zenbone
   ┌[5] ticket #1234 ─ stages, event log (replay) ┐┌[6] review [7] diff [8] tests┐
    NORMAL │ shop │ #1234 review                                   keys
 
-Keys: Tab my tickets / the board, j/k ticket, s status, c comment (in $EDITOR, posted after y), g /ticket in a new
-WezTerm tab, u reload my tickets, [ ] step through the log, r live, d the full diff in less, o ticket, p PR/MR,
-f repository, a merged tickets, w the web page, q quit. Status and comment go to the tracker only after you say y.
-`--once WxH [--focus mine]` prints one frame as plain text (for tests).
+Keys: Tab my tickets / the board, j/k ticket, Enter the ticket window (like Telescope: my tickets on the left, / to
+filter, the selected one's text and comments on the right, ctrl-d/u to scroll it, the activity below), s status,
+c comment (in $EDITOR, posted after y), A assignee (picked from the project's members), g /ticket in a new WezTerm
+tab, u reload my tickets, [ ] step through the log, r live, d the full diff in less, o ticket, p PR/MR,
+f repository, a merged tickets, w the web page, q quit. Status, comment and assignee go to the tracker only after you say y, in the background; the activity shows
+each step (⋯ running, ✓ done, ✗ the tracker's error).
+`--once WxH [--focus mine] [--preview <id>]` prints one frame as plain text (for tests); --preview: with the ticket
+window open on that ticket of the repository in the current directory.
 
 frame() builds the screen as rows of (text, style) segments and does not touch curses, so it is testable;
 ui() only paints them.
 """
 
+import html
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import webbrowser
@@ -120,6 +127,144 @@ def run_ticket(root, *args, timeout=60):
     return out.returncode == 0, lines[-1] if lines else ""
 
 
+def run_ticket_json(root, *args, timeout=60):
+    """bin/ticket printing JSON (one object, or one a line): (list of objects, None) or (None, the error)."""
+    try:
+        out = subprocess.run(["sh", TICKET, *args], cwd=root, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as error:
+        return None, str(error)
+    if out.returncode != 0:
+        lines = (out.stderr or out.stdout).strip().splitlines()
+        return None, lines[-1] if lines else "failed"
+    items = []
+    for line in out.stdout.splitlines():
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict):
+            items.append(item)
+    return items, None
+
+
+def as_text(body):
+    """A ticket's text for the terminal: Easy Redmine keeps HTML (its editor), GitHub and Redmine Markdown/Textile."""
+    body = (body or "").replace("\r\n", "\n")
+    if re.search(r"</?(p|br|div|li|ul|ol|h[1-6]|strong|em|span|table|tr|td|a)\b", body, re.I):
+        body = re.sub(r"(?i)<br\s*/?>", "\n", body)
+        body = re.sub(r"(?i)<li\b[^>]*>", "\n• ", body)
+        body = re.sub(r"(?i)</tr>", "\n", body)
+        body = re.sub(r"(?i)</(p|div|h[1-6]|ul|ol|table)>", "\n\n", body)
+        body = re.sub(r"(?i)<(td|th)\b[^>]*>", " ", body)
+        body = re.sub(r"<[^>]+>", "", body)
+        body = html.unescape(body).replace("\xa0", " ")
+        body = re.sub(r"\n[ \t]+", "\n", body)
+    return re.sub(r"\n{3,}", "\n\n", body).strip()
+
+
+def wrapped(text, width, style="fg", indent=""):
+    """Rows of one segment: text wrapped to width, paragraphs and empty lines kept."""
+    rows = []
+    for para in text.split("\n"):
+        lines = textwrap.wrap(para, max(10, width - len(indent)), break_long_words=True, break_on_hyphens=False)
+        rows += [[(indent + line, style)] for line in lines] or [[]]
+    return rows
+
+
+def local_time(ts):
+    """2026-12-21T09:00:00Z (or with an offset) as 21.12.2026 10:00 in local time."""
+    try:
+        when = datetime.fromisoformat((ts or "").replace("Z", "+00:00"))
+        return when.astimezone().strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return ts or ""
+
+
+class Preview:
+    """One ticket as the tracker has it now (`ticket view`), fetched in the background; j/k scroll it."""
+
+    def __init__(self, target):
+        self.target = target
+        self.data, self.error, self.loading, self.scroll = None, None, False, 0
+
+    def fetch(self):
+        items, error = run_ticket_json(self.target[0], "view", self.target[1])
+        self.data, self.error = (items[0] if items else self.data), error or (None if items else "no data")
+        self.loading = False
+
+    def load(self):
+        if self.loading:
+            return
+        if not self.target[0]:
+            self.error = "its repository is not cloned here (or not in projects_dirs)"
+            return
+        self.loading = True
+        threading.Thread(target=self.fetch, daemon=True).start()
+
+
+class Activity:
+    """What the dashboard does for you, newest last: a step runs in the background with ⋯, then shows ✓ or ✗ and
+    the tracker's answer. The ticket window lists them; the footer shows the last one for a few seconds."""
+
+    def __init__(self):
+        self.entries = []
+
+    def note(self, icon, text):
+        self.entries.append({"ts": time.time(), "icon": icon, "text": text})
+        del self.entries[:-50]
+
+    def run(self, text, work, after=None):
+        """work() returns (ok, message); after() runs when it is done (reloads what it changed)."""
+        self.note("⋯", text)
+        entry = self.entries[-1]
+
+        def go():
+            try:
+                ok, message = work()
+            except Exception as error:  # noqa: BLE001 - shown to the user instead of a crash
+                ok, message = False, str(error)
+            entry.update(icon="✓" if ok else "✗", text=message or ("done" if ok else "failed"), ts=time.time())
+            if after:
+                after()
+        threading.Thread(target=go, daemon=True).start()
+
+    def recent(self, seconds=8):
+        last = self.entries[-1] if self.entries else None
+        if last and (last["icon"] == "⋯" or time.time() - last["ts"] < seconds):
+            return f"{last['icon']} {last['text']}"
+        return ""
+
+
+class Modal:
+    """The ticket window, like Telescope: my tickets on the left (/ filters them), the selected one on the right,
+    what was done below. A ticket's text is fetched when the selection rests on it for a moment, and kept."""
+
+    def __init__(self, sel):
+        self.query, self.typing, self.sel = "", False, sel
+        self.sel_at = time.monotonic() - 1  # the first one loads right away
+        self.previews = {}
+
+    def items(self, view, mine):
+        words = self.query.lower().split()
+        return [m for m in view.mine_visible(mine)
+                if all(w in f"#{m.get('id')} {m.get('status')} {m.get('title')} {m.get('label')}".lower() for w in words)]
+
+    def selected(self, items):
+        return next((m for m in items if m["key"] == self.sel), items[0] if items else None)
+
+    def move(self, items, step):
+        if not items:
+            return
+        i = next((n for n, m in enumerate(items) if m["key"] == self.sel), 0)
+        self.sel = items[max(0, min(len(items) - 1, i + step))]["key"]
+        self.sel_at = time.monotonic()
+
+    def preview(self, item):
+        if item["key"] not in self.previews:
+            self.previews[item["key"]] = Preview((item["root"], item["id"], item["repo"], item.get("url", "")))
+        return self.previews[item["key"]]
+
+
 def repo_of_cwd():
     """(name, root) of the repository the dashboard was started in, as bin/ticket names it, or None."""
     try:
@@ -213,6 +358,8 @@ class View:
         self.archived = False
         self.cursor = None  # None = live (the whole log)
         self.message = ""
+        self.modal = None  # the ticket window (Modal) while it is open
+        self.activity = Activity()
 
     def visible(self, snap):
         ts = [t for t in snap["tickets"]
@@ -266,23 +413,47 @@ def length(segments):
     return sum(len(t) for t, _ in segments)
 
 
-def boxed(title, lines, width, height, scroll_to=None, title_style="hi"):
+def boxed(title, lines, width, height, scroll_to=None, title_style="hi", corners="┌┐└┘"):
     """A box of width × height with the title in its top border and lines (segment rows) inside, scrolled so that
-    the line scroll_to is visible."""
+    the line scroll_to is visible. corners="╭╮╰╯": the rounded floating window of the preview."""
     inner_w, inner_h = width - 2, max(0, height - 2)
     start = 0
     if scroll_to is not None and scroll_to >= inner_h:
         start = scroll_to - inner_h + 1
-    top = [("┌─", "line")] + clip(title, inner_w - 2) + [("", "line")]
-    top.append(("─" * max(0, width - 1 - length(top)) + "┐", "line"))
+    top = [(corners[0] + "─", "line")] + clip(title, inner_w - 2) + [("", "line")]
+    top.append(("─" * max(0, width - 1 - length(top)) + corners[1], "line"))
     rows = [top]
     for line in lines[start:start + inner_h]:
         body = clip(line, inner_w - 1)
         rows.append([("│", "line"), (" ", None)] + body + [(" " * (inner_w - 1 - length(body)), None), ("│", "line")])
     while len(rows) < height - 1:
         rows.append([("│", "line"), (" " * inner_w, None), ("│", "line")])
-    rows.append([("└" + "─" * inner_w + "┘", "line")])
+    rows.append([(corners[2] + "─" * inner_w + corners[3], "line")])
     return rows
+
+
+def cut(segments, start, end):
+    """The columns start..end of a row of segments, padded with spaces when the row is shorter."""
+    out, x = [], 0
+    for text, style in segments:
+        a, b = max(start, x), min(end, x + len(text))
+        if a < b:
+            out.append((text[a - x:b - x], style))
+        x += len(text)
+    if x < end:
+        out.append((" " * (end - max(start, x)), None))
+    return out
+
+
+def overlay(rows, block, top, left):
+    """rows with block (rows of equal width) laid over them at (top, left)."""
+    out = list(rows)
+    for i, row in enumerate(block):
+        y = top + i
+        if 0 <= y < len(out):
+            w = length(row)
+            out[y] = cut(out[y], 0, left) + row + cut(out[y], left + w, left + w + max(0, length(out[y]) - left - w))
+    return out
 
 
 def side_by_side(*blocks):
@@ -408,8 +579,114 @@ def mine_box(snap, view, mine, width, cap):
     return boxed(title, lines, width, min(cap, len(lines) + 2), scroll_to)
 
 
+def preview_lines(p, width):
+    """The ticket's head, text and comments as rows, for a box width wide."""
+    inner = width - 4
+    d = p.data
+    if d is None:
+        return [[(f"✗ {p.error}", "red")]] if p.error else [[("loading…", "dim")]]
+    lines = wrapped(f"#{d.get('id', p.target[1])} {d.get('title') or '(no title)'}", inner, "bold") + [[]]
+    lines += [[("status   ", "dim"), (d.get("status") or "-", "orange")],
+              [("assignee ", "dim"), (d.get("assignee") or "nobody", "green" if d.get("assignee") else "dim")],
+              [("author   ", "dim"), (d.get("author") or "-", "fg")]]
+    if d.get("labels"):
+        lines.append([("labels   ", "dim"), (" · ".join(d["labels"]), "purple")])
+    lines.append([(d.get("url") or "", "dim")])
+    if p.error:  # a reload failed: the last data stays, with the error
+        lines.append([(f"✗ {p.error}", "red")])
+    lines += [[], [("── description", "hi")]]
+    body = as_text(d.get("body"))
+    lines += wrapped(body, inner) if body else [[("(empty)", "dim")]]
+    for a in d.get("attachments") or []:
+        lines.append([("+ attachment ", "dim"), (a.get("name") or "", "fg")])
+    comments = d.get("comments") or []
+    lines += [[], [(f"── comments ({len(comments)})", "hi")]]
+    for c in comments:
+        lines += [[], [(c.get("author") or "?", "blue+bold"), (f"  {local_time(c.get('date'))}", "dim")]]
+        lines += wrapped(as_text(c.get("body")), inner, indent="  ")
+    if not comments:
+        lines.append([("(none)", "dim")])
+    return lines
+
+
+def with_modal(rows, view, mine, width, height):
+    """The ticket window over the dimmed board, like Telescope in Neovim: my tickets on the left, the selected one
+    on the right, the activity (what was sent to the tracker and how it went) below."""
+    md = view.modal
+    items = md.items(view, mine)
+    item = md.selected(items)
+    room = max(8, height - 1 - (2 if height >= 24 else 0))
+    box_w = width if width < 80 else min(width * 9 // 10, 200)
+    top, left = (height - 1 - room) // 2, (width - box_w) // 2
+    act_h = 6 if room >= 26 else 4
+    main_h = room - act_h
+    list_w = min(max(32, box_w * 2 // 5), box_w - 30)
+
+    # Left: the prompt and the list
+    if md.typing or md.query:
+        prompt = [("/ ", "orange"), (md.query + ("▏" if md.typing else ""), "bold")]
+    else:
+        prompt = [("/ filter", "dim")]
+    lines, sel_row = [prompt, [("─" * (list_w - 4), "line")]], None
+    status_w = min(12, max([len(m.get("status") or "") for m in items] + [4]))
+    for m in items:
+        on = m is item
+        if on:
+            sel_row = len(lines)
+        row = [("> " if on else "  ", "hi"), (f"#{m.get('id', ''):<7}", "blue"),
+               (f"{(m.get('status') or '')[:status_w]:<{status_w}} ", "orange"), (m.get("title") or "", "fg")]
+        lines.append([(text, f"{style}+sel") if on else (text, style) for text, style in row])
+    if not items:
+        lines.append([("  loading…" if mine.loading or mine.fetched is None else
+                       "  nothing matches" if md.query else "  -- nothing assigned to you --", "dim")])
+    count = f"{len(items)}" + (f"/{len(view.mine_visible(mine))}" if md.query else "")
+    list_box = boxed([(" my tickets ", "hi"), (f"({count}) ", "dim")], lines, list_w, main_h, scroll_to=sel_row,
+                     corners="╭╮╰╯")
+
+    # Right: the selected ticket
+    prev_w = box_w - list_w
+    if item:
+        p = md.preview(item)
+        plines = preview_lines(p, prev_w)
+        inner_h = main_h - 2
+        p.scroll = max(0, min(p.scroll, len(plines) - inner_h))
+        more = len(plines) - p.scroll - inner_h
+        title = [(f" #{item['id']}", "hi"), (f" · {item.get('label') or item['repo']} ", "dim"),
+                 ("· reloading… " if p.loading and p.data else "", "dim"), (f"· ↓ {more} more " if more > 0 else "", "dim")]
+        prev_box = boxed(title, plines[p.scroll:], prev_w, main_h, corners="╭╮╰╯")
+    else:
+        prev_box = boxed([(" preview ", "hi")], [], prev_w, main_h, corners="╭╮╰╯")
+
+    # Below: the activity
+    shown = view.activity.entries[-(act_h - 2):]
+    alines = [[(time.strftime("%H:%M:%S ", time.localtime(e["ts"])), "dim"),
+               (e["icon"] + " ", {"✓": "green", "✗": "red", "⋯": "blue"}.get(e["icon"], "dim")),
+               (e["text"], "red" if e["icon"] == "✗" else "fg")] for e in shown]
+    if not alines:
+        alines = [[("what s, c and A send to the tracker shows up here, with the tracker's answer", "dim")]]
+    act_box = boxed([(" activity ", "hi")], alines, box_w, act_h, corners="╭╮╰╯")
+
+    dimmed = [[(text, None if style is None else "dim") for text, style in row] for row in rows[:height - 1]]
+    rows = overlay(dimmed, side_by_side(list_box, prev_box) + act_box, top, left)
+    foot = [(" TICKETS ", "mode"), (f" {item['repo'] if item else '-'} ", "seg"),
+            (f" #{item['id']} {item.get('status', '')} " if item else "", "bar")]
+    if md.typing:
+        keys = "type to filter · ↑/↓ move · enter/esc done"
+    else:
+        keys = view.message or ("j/k move · / filter · ctrl-d/u scroll · c comment · s status · A assignee · "
+                                "o open · g /ticket · r reload · esc close")
+    keys = clip([(f" {keys} ", "bar-dim")], width - length(foot))
+    rows.append(foot + [(" " * max(0, width - length(foot) - length(keys)), "bar")] + keys)
+    return [clip(r, width) for r in rows]
+
+
 def frame(snap, view, width, height, mine=None):
     """The whole screen: rows of (text, style) segments, height rows of at most width columns."""
+    rows = board_frame(snap, view, width, height, mine)
+    return with_modal(rows, view, mine, width, height) if view.modal is not None else rows
+
+
+def board_frame(snap, view, width, height, mine=None):
     now = snap["now"]
     tickets = view.visible(snap)
     sel = view.selected(snap)
@@ -499,11 +776,12 @@ def frame(snap, view, width, height, mine=None):
         m = view.mine_selected(mine)
         foot = [(" TICKETS ", "mode"), (f" {m['repo'] if m else '-'} ", "seg"),
                 (f" #{m['id']} {m.get('status', '')} " if m else "", "bar")]
-        keys = view.message or "j/k move · s status · c comment · g /ticket · o open · u reload · f repo · tab board · q quit"
+        keys = view.message or view.activity.recent() or \
+            "j/k move · enter open · s status · c comment · A assignee · g /ticket · o browser · u reload · tab board · q quit"
     else:
         foot = [(f" {mode} ", "mode"), (f" {sel['repo'] if sel else '-'} ", "seg"),
                 (f" #{sel['id']} {sel['stage']} " if sel else "", "bar")]
-        keys = view.message or ("j/k move · s status · c comment · [ ] replay · r live · d diff · o ticket · p pr · "
+        keys = view.message or view.activity.recent() or ("j/k move · enter tickets · s status · c comment · A assignee · [ ] replay · r live · d diff · o ticket · p pr · "
                                 "f repo · a archived · w web · tab my tickets · q quit")
     keys = clip([(f" {keys} ", "bar-dim")], width - length(foot))
     rows = rows[:height - 1] + [[] for _ in range(max(0, height - 1 - len(rows)))]
@@ -592,40 +870,146 @@ def ask(screen, attrs, curses, question):
         screen.timeout(200)
 
 
-def set_status(target, screen, attrs, curses):
-    root, tid, repo, _ = target
+def ask_status(target, screen, attrs, curses):
+    """s: the status and a y; None when cancelled."""
+    _, tid, repo, _ = target
     name = ask(screen, attrs, curses, f"status of #{tid} (todo, in_progress, review, test, done or the tracker's): ")
     if not name:
-        return "cancelled"
+        return None
     if (ask(screen, attrs, curses, f"set #{tid} ({repo}) to \"{name}\" in the tracker? y/N ") or "").lower() != "y":
-        return "cancelled"
-    ok, line = run_ticket(root, "status", tid, name)
-    return line if ok else f"✗ {line}"
+        return None
+    return name
 
 
-def write_comment(target, curses, screen):
-    """The comment is written in $EDITOR, shown once more and posted only after y."""
+def pick(screen, attrs, curses, title, items):
+    """A list over the screen: typing filters it, ↑/↓ (or Ctrl+n/Ctrl+p) move, Enter picks, Esc cancels.
+    items: (label, value) pairs; returns the value or None."""
+    query, index = "", 0
+    screen.timeout(-1)
+    try:
+        while True:
+            height, width = screen.getmaxyx()
+            words = query.lower().split()
+            shown = [it for it in items if all(w in it[0].lower() for w in words)]
+            index = max(0, min(index, len(shown) - 1))
+            box_w, box_h = min(width - 4, 60), min(height - 4, len(shown) + 4)
+            top, left = max(0, (height - box_h) // 2), max(0, (width - box_w) // 2)
+            start = max(0, index - (box_h - 5))
+            lines = [[("> ", "orange"), (query + "▏", "bold")], [("─" * (box_w - 4), "line")]]
+            for n, (label, _) in enumerate(shown[start:start + box_h - 4], start):
+                on = n == index
+                lines.append([("> " if on else "  ", "hi+sel" if on else "hi"), (label, "hi+sel" if on else "fg")])
+            if not shown:
+                lines.append([("  nobody matches", "dim")])
+            for y, row in enumerate(boxed([(f" {title} ", "hi")], lines, box_w, max(box_h, 5), corners="╭╮╰╯")):
+                x = left
+                for text, style in row:
+                    try:
+                        screen.addnstr(top + y, x, text, max(0, width - x), attr_of(attrs, style or "fg", curses))
+                    except curses.error:
+                        pass
+                    x += len(text)
+            screen.refresh()
+            key = screen.get_wch()
+            if key in ("\n", "\r", curses.KEY_ENTER):
+                return shown[index][1] if shown else None
+            if key == "\x1b":
+                return None
+            if key in (curses.KEY_DOWN, "\x0e"):
+                index += 1
+            elif key in (curses.KEY_UP, "\x10"):
+                index -= 1
+            elif key in ("\x7f", "\b", curses.KEY_BACKSPACE):
+                query, index = query[:-1], 0
+            elif isinstance(key, str) and key.isprintable():
+                query, index = query + key, 0
+    finally:
+        screen.timeout(200)
+
+
+def ask_assignee(target, screen, attrs, curses, activity, paint):
+    """A: the people of the ticket's project in a list, then a y; (who, name) or None."""
     root, tid, repo, _ = target
+    activity.note("⋯", f"reading who #{tid} can be assigned to…")
+    paint()
+    people, error = run_ticket_json(root, "assignees", tid)
+    activity.entries[-1].update(icon="✗" if error else "✓", ts=time.time(),
+                                text=error or f"{len(people)} people can take #{tid}")
+    if error:
+        return None
+    items = [("me", "me"), ("nobody (unassigned)", "none")] + [(p.get("name") or p.get("id"), p.get("id"))
+                                                               for p in people if p.get("id")]
+    who = pick(screen, attrs, curses, f"assign #{tid} to", items)
+    if who is None:
+        return None
+    name = next(label for label, value in items if value == who)
+    if (ask(screen, attrs, curses, f"assign #{tid} ({repo}) to {name} in the tracker? y/N ") or "").lower() != "y":
+        return None
+    return who, name
+
+
+def edit_comment(target, curses, screen):
+    """c: the comment written in $EDITOR, shown once more; the file to post after y, else None (and why)."""
+    _, tid, repo, _ = target
     editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or ("nvim" if shutil.which("nvim") else "vi")
     fd, path = tempfile.mkstemp(prefix=f"ticket-{tid}-", suffix=".md")
     os.close(fd)
     curses.endwin()
+    keep = False
     try:
         subprocess.run(shlex.split(editor) + [path])
         with open(path, encoding="utf-8") as f:
             text = f.read().strip()
         if not text:
-            return "cancelled: the comment is empty"
+            return None, "the comment is empty"
         print(f"\n── comment for #{tid} ({repo}) ──\n{text}\n")
         if input("Post it to the tracker? [y/N] ").strip().lower() != "y":
-            return "cancelled"
-        ok, line = run_ticket(root, "comment", tid, path)
-        return f"comment posted to #{tid}" if ok else f"✗ {line}"
+            return None, "not posted"
+        keep = True
+        return path, text
     except (OSError, EOFError, KeyboardInterrupt) as error:
-        return f"✗ {error or 'cancelled'}"
+        return None, str(error) or "cancelled"
     finally:
-        os.unlink(path)
+        if not keep:
+            os.unlink(path)
         screen.refresh()
+
+
+def act(ch, target, view, screen, attrs, curses, paint, after):
+    """s, c or A on a ticket: the questions here, the tracker in the background (shown in the activity)."""
+    root, tid, _, _ = target
+    log = view.activity
+    if ch == "s":
+        name = ask_status(target, screen, attrs, curses)
+        if name is None:
+            return log.note("·", f"status of #{tid}: cancelled")
+        log.run(f"setting #{tid} to {name}…", lambda: run_ticket(root, "status", tid, name), after)
+    elif ch == "A":
+        picked = ask_assignee(target, screen, attrs, curses, log, paint)
+        if picked is None:
+            if log.entries and log.entries[-1]["icon"] != "✗":
+                log.note("·", f"assignee of #{tid}: cancelled")
+            return None
+        who, name = picked
+
+        def assign():
+            ok, line = run_ticket(root, "assign", tid, who)
+            return ok, f"#{tid} assigned to {name}" if ok else line
+        log.run(f"assigning #{tid} to {name}…", assign, after)
+    elif ch == "c":
+        path, text = edit_comment(target, curses, screen)
+        if path is None:
+            return log.note("·", f"comment on #{tid}: {text}")
+
+        def post():
+            try:
+                ok, line = run_ticket(root, "comment", tid, path)
+            finally:
+                os.unlink(path)
+            first = text.splitlines()[0]
+            return ok, f"comment posted to #{tid}: {first[:60]}" if ok else line
+        log.run(f"posting the comment to #{tid}…", post, after)
+    return None
 
 
 def start_ticket(target):
@@ -664,12 +1048,10 @@ def ui(screen, args):
     view = View()
     mine = Mine()
     snap, fetched = None, 0.0
-    while True:
-        # snap is None: the first pass. monotonic() can start near 0 (macOS, Python 3.9), so the clock alone is not enough
-        if snap is None or time.monotonic() - fetched >= REFRESH:
-            snap, fetched = snapshot(), time.monotonic()
-        if not mine.loading and (mine.fetched is None or time.time() - mine.fetched >= MINE_REFRESH):
-            mine.refresh(all_roots(snap))
+
+    def paint(message=None):
+        if message is not None:
+            view.message = message
         height, width = screen.getmaxyx()
         screen.erase()
         for y, row in enumerate(frame(snap, view, width, height, mine)):
@@ -683,14 +1065,91 @@ def ui(screen, args):
                     pass
                 x += len(text)
         screen.refresh()
-        key = screen.getch()
-        if key == -1:
+
+    def changed(key=None):
+        """After a step in the tracker: that ticket's text again, and my tickets (status or assignee may differ)."""
+        if view.modal is not None and key in view.modal.previews:
+            view.modal.previews[key].load()
+        mine.refresh(all_roots(snap))
+
+    while True:
+        # snap is None: the first pass. monotonic() can start near 0 (macOS, Python 3.9), so the clock alone is not enough
+        if snap is None or time.monotonic() - fetched >= REFRESH:
+            snap, fetched = snapshot(), time.monotonic()
+        if not mine.loading and (mine.fetched is None or time.time() - mine.fetched >= MINE_REFRESH):
+            mine.refresh(all_roots(snap))
+        md = view.modal
+        if md is not None:  # fetch the selected ticket once the selection rests on it
+            item = md.selected(md.items(view, mine))
+            if item:
+                p = md.preview(item)
+                if p.data is None and p.error is None and not p.loading and time.monotonic() - md.sel_at > 0.25:
+                    p.load()
+        paint()
+        try:
+            wk = screen.get_wch()
+        except curses.error:  # no key within the timeout
             continue
+        ch, key = (wk, ord(wk) if len(wk) == 1 else -1) if isinstance(wk, str) else ("", wk)
         view.message = ""
+        enter = ch in ("\n", "\r") or key == curses.KEY_ENTER
+
+        if md is not None:
+            items = md.items(view, mine)
+            item = md.selected(items)
+            if md.typing:
+                if enter or ch == "\x1b":
+                    md.typing = False
+                elif key == curses.KEY_DOWN:
+                    md.move(items, 1)
+                elif key == curses.KEY_UP:
+                    md.move(items, -1)
+                elif ch in ("\x7f", "\b") or key == curses.KEY_BACKSPACE:
+                    md.query = md.query[:-1]
+                    md.sel_at = time.monotonic()
+                elif ch and ch.isprintable():
+                    md.query += ch
+                    md.sel_at = time.monotonic()
+                continue
+            p = md.preview(item) if item else None
+            page = max(1, screen.getmaxyx()[0] // 2 - 4)
+            target = (item["root"], item["id"], item["repo"], item.get("url", "")) if item else None
+            if ch in ("q", "\x1b"):
+                if item:
+                    view.mine_sel = item["key"]
+                view.modal = None
+            elif ch == "j" or key == curses.KEY_DOWN:
+                md.move(items, 1)
+            elif ch == "k" or key == curses.KEY_UP:
+                md.move(items, -1)
+            elif ch == "/":
+                md.typing = True
+            elif p and (ch in ("\x04", " ") or key == curses.KEY_NPAGE):
+                p.scroll += page
+            elif p and (ch in ("\x15", "b") or key == curses.KEY_PPAGE):
+                p.scroll = max(0, p.scroll - page)
+            elif p and ch == "J":
+                p.scroll += 1
+            elif p and ch == "K":
+                p.scroll = max(0, p.scroll - 1)
+            elif ch in ("s", "c", "A", "g") and not (target and target[0]):
+                view.activity.note("✗", "its repository is not cloned here (or not in projects_dirs)" if item else
+                                   "no ticket picked")
+            elif ch in ("s", "c", "A"):
+                act(ch, target, view, screen, attrs, curses, paint, lambda k=item["key"]: changed(k))
+            elif ch == "g":
+                result = start_ticket(target)
+                view.activity.note("✗" if result.startswith("✗") else "✓", result.lstrip("✗ "))
+            elif ch == "o" and target and target[3].startswith(("http://", "https://")):
+                webbrowser.open(target[3])
+                view.activity.note("✓", f"#{target[1]} opened in the browser")
+            elif ch == "r" and p:
+                p.load()
+            continue
+
         vs = view.visible(snap)
         t = view.selected(snap)
         i = next((n for n, x in enumerate(vs) if t and x["key"] == t["key"]), 0)
-        ch = chr(key) if 0 <= key < 256 else ""
         target = view.target(snap, mine)
         ms = view.mine_visible(mine)
         m = view.mine_selected(mine)
@@ -699,19 +1158,18 @@ def ui(screen, args):
             return
         if ch == "\t":
             view.focus = "board" if view.focus == "mine" else "mine"
+        elif enter:
+            view.modal = Modal(m["key"] if m and view.focus == "mine" else None)
         elif view.focus == "mine" and (ch == "j" or key == curses.KEY_DOWN) and ms:
             view.mine_sel = ms[min(mi + 1, len(ms) - 1)]["key"]
         elif view.focus == "mine" and (ch == "k" or key == curses.KEY_UP) and ms:
             view.mine_sel = ms[max(mi - 1, 0)]["key"]
-        elif ch in ("s", "c", "g") and not target:
+        elif ch in ("s", "c", "g", "A") and not target:
             view.message = ("no ticket picked" if view.focus == "mine" and not m else
                             "its repository is not cloned here (or not in projects_dirs)" if view.focus == "mine" else
                             "this repository's folder is not known")
-        elif ch == "s":
-            view.message = set_status(target, screen, attrs, curses)
-            mine.refresh(all_roots(snap))
-        elif ch == "c":
-            view.message = write_comment(target, curses, screen)
+        elif ch in ("s", "c", "A"):
+            act(ch, target, view, screen, attrs, curses, paint, changed)
             fetched = 0.0
         elif ch == "g":
             view.message = start_ticket(target)
@@ -761,7 +1219,17 @@ def main():
         if "--focus" in args:
             view.focus = args[args.index("--focus") + 1]
         snap, mine = snapshot(), Mine()
-        mine.fetch(all_roots(snap))
+        if "--preview" in args:  # the ticket window on that ticket of the repository in the current directory
+            here = repo_of_cwd()
+            if not here:
+                sys.exit("ticket dash --preview: run it in a repository")
+            tid = args[args.index("--preview") + 1]
+            mine.items, mine.fetched = [{"id": tid, "title": "", "status": "", "repo": here[0], "root": here[1],
+                                         "label": here[0], "key": "preview", "url": ""}], time.time()
+            view.modal = Modal("preview")
+            view.modal.preview(mine.items[0]).fetch()
+        else:
+            mine.fetch(all_roots(snap))
         for row in frame(snap, view, width, height, mine):
             print("".join(text for text, _ in row).rstrip())
         return

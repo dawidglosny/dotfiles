@@ -101,6 +101,30 @@ cd "$tmp/shop"
 "$ticket" status 1234 test | grep -q 'ticket: #1234 -> Do testu' || fail "redmine status"
 jq -e '.issue.status_id == 3' "$tmp/put.json" > /dev/null || fail "redmine status body: $(cat "$tmp/put.json")"
 
+# view, assignees and assign without a started ticket; the preview of the dashboard
+"$ticket" view 1234 | jq -e '.id == "1234" and .assignee == "Jan Kowalski"' > /dev/null || fail "view: $("$ticket" view 1234 2>&1)"
+[ "$("$ticket" assignees 1234 | wc -l | tr -d ' ')" = 3 ] || fail "assignees: $("$ticket" assignees 1234 2>&1)"
+"$ticket" assign 1234 5 | grep -q 'ticket: #1234 assigned to 5' || fail "assign"
+"$ticket" assign 1234 2>/dev/null && fail "assign without who should fail"
+preview="$(python3 "$here/dash/tui.py" --once 100x30 --preview 1234)"
+for want in '#1234 Dodać "eksport" zamówień do CSV' 'status   Do testu' 'assignee Anna Nowak' 'author   Anna Nowak' \
+  'labels   Feature · Normal' 'Klient chce eksport.' 'Kolumny: id, data, kwota.' '+ attachment mockup.png' \
+  '── comments (1)' 'Separator: średnik' '╭─ my tickets (1)' '> #1234' '╭─ activity' ' TICKETS ' 'A assignee'; do
+  printf '%s\n' "$preview" | grep -qF -- "$want" || fail "preview has no '$want':
+$preview"
+done
+printf '%s\n' "$preview" | grep -qF 'Tajne' && fail "the preview shows a private note"
+[ "$(printf '%s\n' "$preview" | wc -l | tr -d ' ')" = 30 ] || fail "the preview should fill 30 rows"
+# Easy Redmine keeps the description as HTML
+python3 - "$here/dash" <<'PY' || fail "HTML of Easy Redmine as text"
+import sys; sys.path.insert(0, sys.argv[1]); sys.argv = sys.argv[:1]
+from tui import as_text
+got = as_text("<p>Kroki:</p><ul><li>otw&oacute;rz <strong>stron&#281;</strong></li><li>kliknij</li></ul><p>a&nbsp;potem<br/>koniec</p>")
+want = "Kroki:\n\n• otwórz stronę\n• kliknij\n\na potem\nkoniec"
+assert got == want, repr(got)
+assert as_text("plain *markdown* <not a tag>") == "plain *markdown* <not a tag>"
+PY
+
 # A started ticket logs the status change
 mkdir -p "$XDG_STATE_HOME/claude-ticket/shop/1234"
 printf '{"ts":"2026-12-27T10:00:00Z","repo":"shop","ticket":"1234","type":"start","tracker":"redmine"}\n' \
@@ -161,4 +185,35 @@ missing = [w for w in ("TICKETS", "status of #1234", "in the tracker? y/N", "#12
 assert not missing and status == 0, (missing, status)
 PY
 jq -e '.issue.notes == "Gotowe do testu"' "$tmp/put.json" > /dev/null || fail "the dashboard did not post the comment: $(cat "$tmp/put.json")"
+
+# Enter opens the ticket; A lists the project's people, "front" filters them to the group, Enter and y assign it;
+# Esc goes back to the board and q quits
+TERM=xterm-256color python3 - "$here/dash/tui.py" <<'PY' || fail "preview and assign from the dashboard (see above)"
+import fcntl, os, pty, re, select, struct, sys, termios, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.executable, [sys.executable, sys.argv[1]])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 140, 0, 0))
+out = b""
+def read(seconds):
+    global out
+    end = time.time() + seconds
+    while time.time() < end:
+        if select.select([fd], [], [], 0.1)[0]:
+            try:
+                out += os.read(fd, 65536)
+            except OSError:
+                return
+read(3)
+for keys, wait in ((b"\t", 0.5), (b"\r", 2), (b"A", 2), (b"front", 0.5), (b"\r", 0.5), (b"y", 0.3), (b"\r", 2),
+                   (b"\x1b", 0.5), (b"q", 1)):
+    os.write(fd, keys)
+    read(wait)
+_, status = os.waitpid(pid, 0)
+text = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][0-9A-Za-z]|\x1b[=>]", b"", out).decode("utf-8", "replace")
+missing = [w for w in ("── comments (1)", "assign #1234 to", "Jan Kowalski", "assign #1234 (shop) to Frontend in the tracker? y/N",
+                       "#1234 assigned to Frontend", "assignee Frontend", "TICKETS") if w not in text]
+assert not missing and status == 0, (missing, status)
+PY
+jq -e '.issue.assigned_to_id == "40"' "$tmp/put.json" > /dev/null || fail "the dashboard did not assign: $(cat "$tmp/put.json")"
 echo "ticket mine/status: ok"

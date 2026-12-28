@@ -1,11 +1,11 @@
-"""A fake Redmine REST API for tests/redmine.sh: GET /issues/1234.json, /issues.json (mine), /issue_statuses.json
-and PUT (saves the body to argv[2]; a status_id changes the status, except 6, which the "workflow" skips silently
-like Redmine does)."""
+"""A fake Redmine REST API for tests/redmine.sh: GET /issues/1234.json, /issues.json (mine), /issue_statuses.json,
+/projects/1/memberships.json, /users/current.json and PUT (saves the body to argv[2]; a status_id changes the status,
+except 6, which the "workflow" skips silently like Redmine does; an assigned_to_id must be a member, "" unassigns)."""
 import json, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 KEY = "test-key-123"
 ISSUE = {"issue": {"id": 1234, "project": {"id": 1, "name": "Shop"}, "tracker": {"id": 2, "name": "Feature"},
-  "status": {"id": 1, "name": "New"}, "priority": {"id": 2, "name": "Normal"}, "author": {"id": 5, "name": "Anna Nowak"},
+  "status": {"id": 1, "name": "New"}, "assigned_to": {"id": 6, "name": "Jan Kowalski"}, "priority": {"id": 2, "name": "Normal"}, "author": {"id": 5, "name": "Anna Nowak"},
   "subject": "Dodać \"eksport\" zamówień do CSV", "description": "Klient chce eksport.\nKolumny: id, data, kwota.",
   "created_on": "2026-12-20T10:00:00Z", "attachments": [{"id": 9, "filename": "mockup.png", "content_url": "http://127.0.0.1:8765/attachments/download/9/mockup.png"}],
   "journals": [
@@ -14,6 +14,12 @@ ISSUE = {"issue": {"id": 1234, "project": {"id": 1, "name": "Shop"}, "tracker": 
     {"id": 3, "user": {"id": 6, "name": "Jan Kowalski"}, "notes": "Tajne: budżet 5k", "created_on": "2026-12-21T09:10:00Z", "private_notes": True, "details": []}]}}
 STATUSES = [{"id": 1, "name": "New"}, {"id": 2, "name": "W toku"}, {"id": 3, "name": "Do testu"},
             {"id": 5, "name": "Zamknięty"}, {"id": 6, "name": "Odrzucony"}]
+MEMBERS = [{"id": 1, "project": {"id": 1}, "user": {"id": 6, "name": "Jan Kowalski"}},
+           {"id": 2, "project": {"id": 1}, "user": {"id": 5, "name": "Anna Nowak"}},
+           {"id": 3, "project": {"id": 1}, "user": {"id": 5, "name": "Anna Nowak"}},  # in two roles: listed once
+           {"id": 4, "project": {"id": 1}, "group": {"id": 40, "name": "Frontend"}}]
+ME = {"id": 7, "name": "Dawid Test"}
+PEOPLE = {**{m.get("user", m.get("group"))["id"]: m.get("user", m.get("group")) for m in MEMBERS}, 7: ME}
 MINE = {"issues": [
     {"id": 1234, "subject": ISSUE["issue"]["subject"], "status": {"id": 1, "name": "New"}, "updated_on": "2026-12-27T10:00:00Z"},
     {"id": 1260, "subject": "Błąd logowania", "status": {"id": 2, "name": "W toku"}, "updated_on": "2026-12-26T10:00:00Z"}],
@@ -35,14 +41,27 @@ class H(BaseHTTPRequestHandler):
             self.json(MINE)
         elif self.path == "/issue_statuses.json":
             self.json({"issue_statuses": STATUSES})
+        elif self.path.startswith("/projects/1/memberships.json"):
+            self.json({"memberships": MEMBERS, "total_count": len(MEMBERS)})
+        elif self.path == "/users/current.json":
+            self.json({"user": ME})
         else:
             self.send_response(404); self.end_headers()
     def do_PUT(self):
         if not self.ok(): return
         data = self.rfile.read(int(self.headers["Content-Length"]))
         open(sys.argv[2], "wb").write(data)
-        sid = json.loads(data)["issue"].get("status_id")
+        issue = json.loads(data)["issue"]
+        sid = issue.get("status_id")
         if sid and sid != 6:
             ISSUE["issue"]["status"] = next(s for s in STATUSES if s["id"] == sid)
+        if "assigned_to_id" in issue:
+            who = issue["assigned_to_id"]
+            if who == "":
+                ISSUE["issue"].pop("assigned_to", None)
+            elif int(who) in PEOPLE:
+                ISSUE["issue"]["assigned_to"] = PEOPLE[int(who)]
+            else:
+                self.send_response(422); self.end_headers(); return
         self.send_response(204); self.end_headers()
 HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

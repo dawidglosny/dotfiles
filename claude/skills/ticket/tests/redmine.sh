@@ -33,6 +33,18 @@ sh "$adapter" status 1234 Odrzucony 2>/dev/null && fail "a status the workflow s
 err="$(sh "$adapter" status 1234 Nieznany 2>&1)" && fail "an unknown status should fail"
 printf '%s' "$err" | grep -q 'there are: New, W toku, Do testu' || fail "unknown status message: $err"
 
+printf "%s" "$got" | jq -e '.assignee == "Jan Kowalski"' >/dev/null || fail "assignee: $got"
+people="$(sh "$adapter" assignees 1234)"
+[ "$(printf '%s\n' "$people" | jq -sc 'map(.name)')" = '["Anna Nowak","Frontend","Jan Kowalski"]' ] \
+  || fail "assignees: users and groups, once each, by name: $people"
+sh "$adapter" assign 1234 5 || fail "assign"
+jq -e '.issue.assigned_to_id == "5"' "$tmp/put.json" >/dev/null || fail "assign body: $(cat "$tmp/put.json")"
+sh "$adapter" get 1234 | jq -e '.assignee == "Anna Nowak"' >/dev/null || fail "assignee not changed"
+sh "$adapter" assign 1234 me && sh "$adapter" get 1234 | jq -e '.assignee == "Dawid Test"' >/dev/null || fail "assign me"
+sh "$adapter" assign 1234 none && sh "$adapter" get 1234 | jq -e '.assignee == ""' >/dev/null || fail "assign none"
+sh "$adapter" assign 1234 99 2>/dev/null && fail "assigning someone outside the project should fail"
+sh "$adapter" assign 1234 Anna 2>/dev/null && fail "assign takes an id, not a name"
+
 REDMINE_API_KEY=wrong sh "$adapter" get 1234 2>/dev/null && fail "a wrong key should fail"
 sh "$adapter" get 99 2>/dev/null && fail "a missing issue should fail"
 sh "$adapter" get abc 2>/dev/null && fail "a non-numeric id should fail"

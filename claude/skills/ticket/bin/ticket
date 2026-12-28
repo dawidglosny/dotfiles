@@ -12,6 +12,9 @@
 #   ticket status <id> <status>            set the ticket's status in the tracker: todo, in_progress, review, test,
 #                                          done, or the tracker's own name; "statuses" in the configuration maps
 #                                          them, e.g. {"test": "Do testu"} (Redmine) or {"review": "needs review"}
+#   ticket view <id>                       the ticket as the tracker has it now (JSON), started or not
+#   ticket assignees <id>                  who the ticket can be assigned to: {"id","name"} JSON lines
+#   ticket assign <id> <who>               assign it: an id from assignees, me, or none (nobody)
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
@@ -357,6 +360,22 @@ case "$cmd" in
     if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" status name="$target"; fi
     printf 'ticket: #%s -> %s\n' "$1" "$target"
     ;;
+  view | assignees | assign)
+    case "$cmd" in assign) [ $# -eq 2 ] || die "usage: ticket assign <id> <who>" ;; *) [ $# -eq 1 ] || die "usage: ticket $cmd <id>" ;; esac
+    case "$1${2:-}" in *'"'* | *'\'*) die "invalid argument" ;; esac
+    load_config
+    dir="$(ticket_dir "$1")"
+    if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
+    case "$cmd" in
+      view) run_adapter "$tracker" get "$1" ;;
+      assignees) run_adapter "$tracker" assignees "$1" ;;
+      assign)
+        run_adapter "$tracker" assign "$1" "$2"
+        if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" assign who="$2"; fi
+        printf 'ticket: #%s assigned to %s\n' "$1" "$2"
+        ;;
+    esac
+    ;;
   config)
     repo_root >/dev/null
     load_config
@@ -391,7 +410,7 @@ case "$cmd" in
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

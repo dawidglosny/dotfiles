@@ -4,12 +4,16 @@
 #
 #   redmine.sh get <id>             the issue as normalized JSON (the same shape for every adapter):
 #                                   {"id","title","url","status","author","labels":[],"body","comments":[{"author","date","body"}]}
-#                                     plus "attachments":[{"name","url"}] (downloading one needs the API key too)
+#                                     plus "assignee" (a name, "" for nobody) and "attachments":[{"name","url"}]
+#                                     (downloading one needs the API key too)
 #   redmine.sh comment <id> <file>  adds the file as a note (comment) to the issue
 #   redmine.sh mine [--all]         open issues assigned to you (in every project, so --all changes nothing), one JSON
 #                                   object a line: {"id","title","url","status","updated","project"}
 #   redmine.sh status <id> <status> sets the status, by its name (any case, e.g. "Do testu") or its number. Redmine
 #                                   skips a change the workflow does not allow without an error, so it is read back
+#   redmine.sh assignees <id>       who the issue can be assigned to (the members of its project, users and groups),
+#                                   one JSON object a line: {"id","name"}
+#   redmine.sh assign <id> <who>    assigns the issue: a user id from assignees, "me", or "none" (nobody); read back
 #
 # Configuration:
 #   REDMINE_URL       the address, e.g. https://redmine.example.com (or "redmine_url" in .claude/ticket.json;
@@ -58,7 +62,7 @@ case "${1:-}" in
     # Journals without notes are field changes (status, assignee…); private notes are left out of the ticket
     printf '%s' "$response" | jq -c --arg url "$url/issues/$2" '.issue | {
       id: (.id | tostring), title: .subject, url: $url, status: (.status.name // ""),
-      author: (.author.name // ""), labels: ([.tracker.name, .priority.name, .category.name] | map(select(. != null))),
+      author: (.author.name // ""), assignee: (.assigned_to.name // ""), labels: ([.tracker.name, .priority.name, .category.name] | map(select(. != null))),
       body: (.description // ""),
       comments: [(.journals // [])[] | select((.notes // "") != "" and (.private_notes // false) == false)
         | {author: (.user.name // ""), date: .created_on, body: .notes}],
@@ -91,7 +95,28 @@ case "${1:-}" in
     now="$(api "$url/issues/$2.json" | jq -r '.issue.status.id')" || die "could not read issue $2 back"
     [ "$now" = "$sid" ] || die "Redmine kept the old status of issue $2: the workflow does not allow \"$3\" from it for you"
     ;;
+  assignees)
+    pid="$(api "$url/issues/$2.json" | jq -r '.issue.project.id')" || die "could not read issue $2"
+    api --retry 3 --retry-delay 5 "$url/projects/$pid/memberships.json?limit=100" \
+      | jq -c '[.memberships[] | (.user // .group) | select(. != null) | {id: (.id | tostring), name}]
+          | unique_by(.id) | sort_by(.name | ascii_downcase) | .[]' \
+      || die "could not read the members of the project of issue $2 (no permission to see them?)"
+    ;;
+  assign)
+    [ -n "${3:-}" ] || die "usage: redmine.sh assign <id> <user id|me|none>"
+    case "$3" in
+      me) who="$(api "$url/users/current.json" | jq -r '.user.id')" || die "could not read who you are" ;;
+      none) who="" ;;
+      *[!0-9]*) die "assign takes a user id (redmine.sh assignees $2), me or none; got: $3" ;;
+      *) who="$3" ;;
+    esac
+    jq -n --arg who "$who" '{issue: {assigned_to_id: $who}}' \
+      | api -X PUT --data-binary @- "$url/issues/$2.json" >/dev/null \
+      || die "Redmine refused to assign issue $2 (is that person a member of its project?)"
+    now="$(api "$url/issues/$2.json" | jq -r '.issue.assigned_to.id // "" | tostring')" || die "could not read issue $2 back"
+    [ "$now" = "$who" ] || die "Redmine kept the old assignee of issue $2"
+    ;;
   *)
-    die "usage: redmine.sh get <id> | comment <id> <file> | mine | status <id> <status>"
+    die "usage: redmine.sh get <id> | comment <id> <file> | mine | status <id> <status> | assignees <id> | assign <id> <who>"
     ;;
 esac
