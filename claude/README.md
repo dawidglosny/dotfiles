@@ -157,7 +157,8 @@ The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
 - the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
   of its worktree with the files another ticket changes too, and the test runs.
 
-Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `Enter` opens the **ticket screen**: one
+Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `Enter` opens the **ticket screen** in a floating
+window over the board (dimmed behind it; on a terminal under 90 columns it takes the screen): one
 ticket, fresh from the tracker. On the left its status with the statuses it can move to, the assignee, the agent
 working on it (stage, branch, review, draft PR; `?` when it waits for you, with its question) and the text
 (Easy Redmine's HTML as plain text). On the right its **history**: the tracker's comments and changes (`◆`) with

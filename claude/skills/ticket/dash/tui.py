@@ -751,8 +751,10 @@ def history_lines(tk, agent, activity, width):
     return lines
 
 
-def detail_frame(snap, view, width, height):
-    """The ticket screen: rows of segments, like board_frame."""
+def detail_frame(snap, view, width, height, foot_w=None):
+    """The ticket screen: rows of segments, like board_frame. foot_w: the footer's width, when the screen is drawn
+    in a window (ticket_window) and its keys go across the whole screen."""
+    foot_w = foot_w or width
     dt = view.detail
     tk = dt.ticket
     root, tid, repo, url = dt.target
@@ -796,17 +798,36 @@ def detail_frame(snap, view, width, height):
     keys = view.message or view.activity.recent() or (
         "s status · A assignee · c comment · g hand to agent · " + ("enter agent's tab · " if agent and agent.get("pane") else "")
         + "tab ticket/history · j/k ctrl-d/u scroll · o browser · r reload · esc back")
-    keys = clip([(f" {keys} ", "bar-dim")], width - length(foot))
-    rows = rows[:height - 1] + [[] for _ in range(max(0, height - 1 - len(rows)))]
-    rows.append(foot + [(" " * max(0, width - length(foot) - length(keys)), "bar")] + keys)
-    return [clip(r, width) for r in rows]
+    keys = clip([(f" {keys} ", "bar-dim")], foot_w - length(foot))
+    rows = [clip(r, width) for r in rows[:height - 1]] + [[] for _ in range(max(0, height - 1 - len(rows)))]
+    rows.append(clip(foot + [(" " * max(0, foot_w - length(foot) - length(keys)), "bar")] + keys, foot_w))
+    return rows
 
 
 def frame(snap, view, width, height, mine=None):
     """The whole screen: rows of (text, style) segments, height rows of at most width columns."""
-    if view.detail is not None:
+    rows = board_frame(snap, view, width, height, mine)
+    if view.detail is None:
+        return rows
+    return ticket_window(rows, snap, view, width, height)
+
+
+TITLE_BAR = {None: "sel", "bold": "hi+sel+bold", "hi": "hi+sel", "dim": "dim+sel"}
+
+
+def ticket_window(board, snap, view, width, height):
+    """The ticket screen as a floating window over the board, which stays dimmed behind it: the ticket's title bar,
+    its two panels, and its keys in the footer of the screen."""
+    if width < 90 or height < 20:  # no room for a window: the ticket takes the screen
         return detail_frame(snap, view, width, height)
-    return board_frame(snap, view, width, height, mine)
+    box_w = width - 4 if width < 160 else min(width * 9 // 10, 220)  # 2 columns of the board on each side, or 90%
+    box_h = height - 1 - 2  # a row of the board above and below
+    inner = detail_frame(snap, view, box_w, box_h + 1, foot_w=width)  # the title bar, the panels, then its footer
+    bar = [(text, TITLE_BAR.get(style, (style or "") + "+sel")) for text, style in inner[0]]
+    window = [bar] + inner[1:box_h]
+    dimmed = [[(text, None if style is None else "dim") for text, style in row] for row in board[:height - 1]]
+    rows = overlay(dimmed, window, 1, (width - box_w) // 2)
+    return rows + [inner[-1]]
 
 
 def board_frame(snap, view, width, height, mine=None):
