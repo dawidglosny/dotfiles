@@ -23,6 +23,10 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
   branch and stage event and prints `ticket: WARNING ticket <id> and ticket <other> change the same files: ...`.
   When you see it: tell the user, re-read those files before editing them further, and keep the change to them
   minimal. Never edit the other ticket's worktree.
+- Do every step yourself (worktree, commit, push, the draft MR, `ticket` commands); try it before saying it cannot
+  be done. When the Bash sandbox blocks one, retrying it outside the sandbox is the user's call: tell them what
+  failed and which entry of `sandbox` in their Claude Code settings would allow it (the dotfiles' `claude/README.md`,
+  "Sandbox", lists them), and give them the command for that step only, then go on.
 - If you are stuck (tests you cannot fix, missing access, a contradiction in the ticket): log
   `ticket event <id> stage name=blocked reason="..."`, tell the user what you need, and stop.
 
@@ -36,7 +40,7 @@ Every field is optional:
 {
   "tracker": "github",
   "base": "main",
-  "branch": "feature/{id}-{slug}",
+  "branch": "{type}/{id}",
   "test": "npm test",
   "lint": "npm run lint",
   "commit_ref": "refs #{id}",
@@ -50,7 +54,14 @@ Defaults when a field is missing:
   their dotfiles (`claude/ticket.example.json` shows how). Adapters available: the `trackers/` directory.
 - `base`: the remote's default branch: `git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/`, or,
   when that is not set, the `ref: refs/heads/<name>` line of `git ls-remote --symref origin HEAD`.
-- `branch`: `ticket/{id}-{slug}`, where `{slug}` is 3 to 5 lowercase words from the title joined with `-`.
+- `branch`: the project's own rule when it has one: a branch-name check in its git hooks (`.husky/`, the
+  directory `git config core.hooksPath` names, `.git/hooks`, lefthook or pre-commit configs), or the
+  `validate-branch-name` / `branchlint` settings in `package.json` or their rc files. Read it and pick a name it
+  accepts, with the ticket's id in it (`fix/<id>` style: the `{type}` below). With no rule: `ticket/{id}-{slug}`.
+  `branch` in the configuration wins over both. In the template, `{id}` is the ticket's id, `{slug}` 3 to 5 lowercase words from
+  the title joined with `-`, and `{type}` one of `feat`, `fix`, `chore`, `refactor`: `fix` for a bug (a tracker
+  label or category saying so, or a ticket that describes something broken), `chore` or `refactor` when the ticket
+  is plainly that, else `feat`. Say the branch name in the plan; if a hook still refuses it, use the name the hook asks for.
 - `test` / `lint`: from CLAUDE.md, README, package.json, Cargo.toml, Makefile and the like. If none can be found,
   ask the user in the clarify stage.
 - `commit_ref`: `#{id}` for GitHub, `refs #{id}` for Redmine.
@@ -109,7 +120,7 @@ Work in a separate worktree, so other tickets and the user's checkout are untouc
 First look for work already done on the ticket: `ticket branches <id>` (it fetches origin) lists the branches with
 the id in their name, one a line: `<branch> TAB local,remote [TAB checkout=<path> [TAB dirty]]`, or, when there are
 none, `(none) TAB checkout=<main checkout> [TAB dirty]`. `dirty` means that checkout has uncommitted changes.
-- `ticket/<id>-…` checked out in `.claude/worktrees/ticket-<id>`: an earlier run of this skill. Work there. If a
+- A branch checked out in `.claude/worktrees/ticket-<id>`: an earlier run of this skill. Work there. If a
   branch of the user is listed too and has commits yours lacks (`git log <yours>..<theirs>`), ask before merging them.
 - One other branch: the user's. If it is `dirty`, stop: ask them to commit those changes (a WIP commit is fine) and
   to tell you when, since a worktree does not see them; never stash, reset or commit them yourself. Log that ask as

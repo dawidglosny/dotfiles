@@ -7,7 +7,7 @@
     "gitlab.example.com": {
       "tracker": "redmine",
       "redmine_url": "https://redmine.example.com",
-      "branch": "feature/{id}-{slug}",
+      "branch": "{type}/{id}",
       "commit_ref": "refs #{id}",
       "statuses": { "in_progress": "W toku", "review": "Code review", "test": "Do testu", "done": "Zamknięty" }
     }

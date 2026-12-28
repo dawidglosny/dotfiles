@@ -59,14 +59,17 @@ The fields (all optional; without them the defaults are guessed from the reposit
 {
   "tracker": "github",
   "base": "main",
-  "branch": "feature/{id}-{slug}",
+  "branch": "{type}/{id}",
   "test": "npm test",
   "lint": "npm run lint",
   "commit_ref": "refs #{id}"
 }
 ```
 
-`redmine_url` (the Redmine address) and `statuses` (see below) can be set the same way. This repository has its
+`branch` is a template: `{id}`, `{slug}` (a few words of the title) and `{type}` (`feat`, `fix`, `chore` or
+`refactor`, which the agent picks from the ticket). Without it the agent follows the project's own rule (a
+branch-name check in its husky or other git hooks, `validate-branch-name` in `package.json`), and only with none
+`ticket/{id}-{slug}`. `redmine_url` (the Redmine address) and `statuses` (see below) can be set the same way. This repository has its
 own `.claude/ticket.json`: the test runs Neovim and WezTerm with the configs of the worktree, because
 `~/.config/nvim` and `~/.config/wezterm` point at the main checkout.
 
@@ -105,6 +108,25 @@ two tickets in a scratch repository (CI runs both).
    as JSON. A company certificate the system does not know: `export REDMINE_CURL_OPTS="--cacert /path/ca.pem"`.
 
 Ask first whether your company allows sending its code and tickets to Claude.
+
+### Sandbox
+
+When Claude Code runs Bash in its sandbox, `/ticket` cannot write its event log (the dashboard shows nothing, or
+only `intake`), read the Redmine key from the Keychain, push over SSH or open the MR. Let only those through, in
+`~/.claude/settings.json` (the commands in `excludedCommands` run outside the sandbox and still ask as usual):
+
+```json
+{
+  "sandbox": {
+    "filesystem": {"allowWrite": ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"]},
+    "excludedCommands": ["~/.claude/skills/ticket/bin/ticket *", "git push *", "glab *", "gh *"]
+  }
+}
+```
+
+A repository's commit hook that runs the linter may need `git commit *` too. Settings your company manages can
+override these; `/sandbox` in Claude Code shows what applies. Without them the agent gives you the command of each
+blocked step to run yourself (`! <command>` in its prompt).
 
 ### The event log
 
