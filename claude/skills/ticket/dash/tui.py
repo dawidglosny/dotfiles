@@ -477,19 +477,23 @@ def length(segments):
     return sum(len(t) for t, _ in segments)
 
 
-def boxed(title, lines, width, height, scroll_to=None, title_style="hi", corners="┌┐└┘"):
+def boxed(title, lines, width, height, scroll_to=None, title_style="hi", corners="┌┐└┘", pinned=0):
     """A box of width × height with the title in its top border and lines (segment rows) inside, scrolled so that
-    the line scroll_to is visible. corners="╭╮╰╯": rounded boxes of the ticket screen."""
+    the line scroll_to is visible. The first `pinned` lines do not scroll away (fewer of them in a low box: the rest
+    keeps at least 5 rows). A selected line is selected across the whole box. corners="╭╮╰╯": rounded boxes of the
+    ticket screen."""
     inner_w, inner_h = width - 2, max(0, height - 2)
-    start = 0
+    pinned = max(0, min(pinned, inner_h - 5))
+    start = pinned
     if scroll_to is not None and scroll_to >= inner_h:
-        start = scroll_to - inner_h + 1
+        start = scroll_to - (inner_h - pinned) + 1
     top = [(corners[0] + "─", "line")] + clip(title, inner_w - 2) + [("", "line")]
     top.append(("─" * max(0, width - 1 - length(top)) + corners[1], "line"))
     rows = [top]
-    for line in lines[start:start + inner_h]:
+    for line in lines[:pinned] + lines[start:start + inner_h - pinned]:
         body = clip(line, inner_w - 1)
-        rows.append([("│", "line"), (" ", None)] + body + [(" " * (inner_w - 1 - length(body)), None), ("│", "line")])
+        fill = "sel" if any("sel" in (style or "").split("+") for _, style in body) else None
+        rows.append([("│", "line"), (" ", fill)] + body + [(" " * (inner_w - 1 - length(body)), fill), ("│", "line")])
     while len(rows) < height - 1:
         rows.append([("│", "line"), (" " * inner_w, None), ("│", "line")])
     rows.append([(corners[2] + "─" * inner_w + corners[3], "line")])
@@ -643,7 +647,7 @@ def flow_strip(snap, view, width, height):
             max([stages.index(s) for s in t["durations"] if s in stages] or [0])
         cells = [(" ", None)] * track_w
         for x in range(xs[k] + 1):
-            cells[x] = ("·" if x in xs else "─", "dim")
+            cells[x] = ("·", "dim") if x in xs else ("─", "line")
         pulse = phase % 2 == 0
         mark = {"working": ("●" if pulse else "○", "blue+bold"), "waiting": ("?", "orange+bold" if pulse else "orange"),
                 "blocked": ("✗", "red+bold"), "done": ("✓", "green+bold"), "idle": ("○", "dim")}[st]
@@ -903,7 +907,7 @@ def ticket_window(board, snap, view, width, height):
     inner = detail_frame(snap, view, box_w, box_h + 1, foot_w=width)  # the title bar, the panels, then its footer
     bar = [(text, TITLE_BAR.get(style, (style or "") + "+sel")) for text, style in inner[0]]
     window = [bar] + inner[1:box_h]
-    dimmed = [[(text, None if style is None else "dim") for text, style in row] for row in board[:height - 1]]
+    dimmed = [[(text, None if style is None else "line") for text, style in row] for row in board[:height - 1]]
     rows = overlay(dimmed, window, 1, (width - box_w) // 2)
     return rows + [inner[-1]]
 
@@ -988,7 +992,7 @@ def board_frame(snap, view, width, height, mine=None):
             if not wide:
                 left += [[]] + side_lines(sel)  # under the log, so the ticket's head stays in view
             title = [(f"[5] ticket #{sel['id']}", "hi")]
-            left_box = boxed(title, left, left_w, detail_h, scroll_to=log_start + cursor)
+            left_box = boxed(title, left, left_w, detail_h, scroll_to=log_start + cursor, pinned=log_start)
             if wide:
                 right_box = boxed([("[6-8] review · diff · tests", "hi")], side_lines(sel), width - left_w, detail_h)
                 rows += side_by_side(left_box, right_box)
@@ -1020,12 +1024,15 @@ def board_frame(snap, view, width, height, mine=None):
 def styles(curses):
     curses.use_default_colors()
     many = curses.COLORS >= 16
-    # The terminal's own palette (wezterm/appearance.lua): bright variants where the terminal has them
+    # The terminal's own palette (wezterm/appearance.lua): bright variants where the terminal has them. Two grays come
+    # from the 256 colors, because the palette has none that fits: "dim" is text to read (about 6:1 on the background,
+    # 4:1 on a selected line), so it must be neither the color of the borders ("line") nor of the selection.
+    grays = curses.COLORS >= 256
     palette = {"blue": 12 if many else curses.COLOR_BLUE, "orange": 11 if many else curses.COLOR_YELLOW,
                "green": 10 if many else curses.COLOR_GREEN, "red": 9 if many else curses.COLOR_RED,
                "purple": 13 if many else curses.COLOR_MAGENTA, "line": 8 if many else curses.COLOR_WHITE,
-               "dim": 8 if many else -1, "fg": -1, "hi": curses.COLOR_WHITE + (8 if many else 0)}
-    sel_bg = 8 if many else -1
+               "dim": 246 if grays else 8 if many else -1, "fg": -1, "hi": -1}
+    sel_bg = 236 if grays else -1  # without the grays a selected line is in reverse
     attrs, n = {}, 0
     for name, color in palette.items():
         for selected in (False, True):
@@ -1034,12 +1041,12 @@ def styles(curses):
             attr = curses.color_pair(n)
             if name == "dim" and not many:
                 attr |= curses.A_DIM
-            if selected and not many:
+            if selected and not grays:
                 attr |= curses.A_REVERSE
             attrs[name + ("+sel" if selected else "")] = attr
     n += 1
     curses.init_pair(n, -1, sel_bg)
-    attrs["sel"] = curses.color_pair(n) | (0 if many else curses.A_REVERSE)
+    attrs["sel"] = curses.color_pair(n) | (0 if grays else curses.A_REVERSE)
     attrs["bar"] = attrs["bar-dim"] = attrs["sel"]
     attrs["seg"] = attrs["hi+sel"] | curses.A_BOLD
     attrs["mode"] = curses.A_REVERSE | curses.A_BOLD
