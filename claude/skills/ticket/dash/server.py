@@ -99,11 +99,21 @@ def changed_files(worktree, base):
     return files
 
 
+def from_this_wezterm(path):
+    """Was the pane's file written since WezTerm started (its socket is created then)? Closed with a session in it, it
+    leaves the file behind, and after a start it numbers the panes from 0 again: the number is another tab's now."""
+    socket = os.environ.get("WEZTERM_UNIX_SOCKET")
+    try:
+        return not socket or os.stat(path).st_mtime >= os.stat(socket).st_mtime
+    except OSError:
+        return True
+
+
 def pane_state(pane):
     """working / waiting / done from the Claude Code hooks (wezterm/claude-notify.sh), or None without a session."""
     if not pane or not pane.isdigit():
         return None
-    words = read_text(PANE_DIR / pane).split()
+    words = read_text(PANE_DIR / pane).split() if from_this_wezterm(PANE_DIR / pane) else []
     return words[0] if words else None
 
 
@@ -146,6 +156,7 @@ def load_ticket(repo, tdir, now):
 
     panes = [e["pane"] for e in events if e.get("pane")]
     agent = pane_state(panes[-1]) if panes else None
+    sessions = [e["session"] for e in events if e.get("session")]
 
     findings = {}
     for event in events:
@@ -178,6 +189,7 @@ def load_ticket(repo, tdir, now):
         "archived": archived,
         "agent": agent,
         "pane": panes[-1] if panes else "",
+        "session": sessions[-1] if sessions else "",
         "started": parse_ts(start.get("ts")) or parse_ts(events[0].get("ts")),
         "updated": parse_ts(events[-1].get("ts")),
         "durations": durations,

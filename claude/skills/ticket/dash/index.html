@@ -128,7 +128,7 @@ function eventText(e) {
     case "overlap": return "with #" + e.with + ": " + (e.files || "");
     case "mr": return e.url || "";
     case "comment": return "posted to the tracker";
-    default: return e.text || Object.entries(e).filter(([k]) => !["ts", "repo", "ticket", "type", "pane"].includes(k)).map(([k, v]) => k + "=" + v).join(" ");
+    default: return e.text || Object.entries(e).filter(([k]) => !["ts", "repo", "ticket", "type", "pane", "session"].includes(k)).map(([k, v]) => k + "=" + v).join(" ");
   }
 }
 

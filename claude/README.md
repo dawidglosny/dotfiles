@@ -201,19 +201,20 @@ this against a fake `gh` and a fake Redmine, and the dashboard's keys in a pseud
 ~/.claude/skills/ticket/bin/ticket dash
 ```
 
-The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
+The tickets of all repositories, in the terminal's colors (zenbones in WezTerm). On the left you pick (the agents'
+runs, under them my tickets), on the right you read the picked one; under 110 columns everything is stacked:
 
-- **flow**, at the top: every open ticket a lane through the stages (intake → … → done), its marker where it is: `●`
+- **flow**, at the top, only while an agent works or needs you: each such ticket a lane through the stages (intake → … → done), its marker where it is: `●`
   the agent at work, pulsing, with a wave running on to the next stage; `?` it waits for you, blinking; `✗`
-  blocked; `✓` done. Under the lanes the newest events of all tickets (`●` the agent, `◆` the tracker, `?` a
+  blocked. Under the lanes the newest events of all tickets (`●` the agent, `◆` the tracker, `?` a
   question). Those that need you come first; on a short terminal two lanes and one event, on a small one none;
 - **my tickets**: the open tickets assigned to you in the trackers of your repositories (those in `projects_dirs`
   and `repos[…].path`, those `/ticket` or `ticket mine` ran in, the one the dashboard started in), with the agent's
   stage next to those it works on, by status: in work, review, test, not started, finished. One question per tracker: all your GitHub issues in one search, one call per
   Redmine. In the background every 3 minutes (`u`: now), and at once when an agent changed a ticket in the tracker. Repositories without a tracker are named in orange;
-- a board by who has the next move: **needs you** (questions, blocked, or Claude waiting for a permission),
+- **agents**, the runs by who has the next move: **needs you** (questions, blocked, or Claude waiting for a permission),
   **building**, **agent review**, **your review** (a draft PR/MR is open);
-- the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
+- the selected ticket (one of mine without an agent: its status, project and address): time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
   of its worktree with the files another ticket changes too, and the test runs.
 
 Keys: `Tab` switches between my tickets and the board, `j`/`k` move, `Enter` opens the **ticket screen** in a floating
@@ -221,8 +222,16 @@ window over the board (dimmed behind it; on a terminal under 90 columns it takes
 ticket, fresh from the tracker. On the left its status with the statuses it can move to, the assignee, the agent
 working on it (stage, branch, review, draft PR; `?` when it waits for you, with its question) and the text
 (Easy Redmine's HTML as plain text). On the right its **history**: the tracker's comments and changes (`◆`) with
-the agent's steps (`●`: plan, commits, tests, review), which never go to the tracker. `Tab` switches between the
-two, `j`/`k` and `ctrl-d`/`ctrl-u` scroll, `Enter` goes to the agent's WezTerm tab, `r` reloads, `Esc` back.
+the agent's steps (`●`: plan, commits, tests, review), which never go to the tracker, under a heading per stage; a
+bot's comment takes one line. Above both, on a terminal of 32 rows or more, the **flow** of the run: every stage it
+went through with its time and what happened in it, also the ways back (`↺`) and the time blocked (`✗`). `Tab` switches between the
+two, `j`/`k` and `ctrl-d`/`ctrl-u` scroll, `h`/`l` go
+through the flow stage by stage, `r` reloads, `Esc` back. The first line on the left says what is up to you now.
+
+`Enter` on the ticket screen goes to the agent's session: its WezTerm tab, or, when you closed it (or the whole terminal), the same
+conversation in a new tab (`claude --resume`; nothing is sent until you type). The log keeps the session's id for
+that; runs from before it did, and conversations Claude Code has deleted, can only be started anew. `g` always
+starts a new agent: it knows the ticket, the log, the branch and your note, not the earlier conversation.
 
 On the board and on the ticket screen alike: `s` sets the status (picked from the allowed ones), `c` writes a
 comment in `$EDITOR`, `A` assigns it (the project's people, filtered by typing, plus "me" and "nobody"), and `g`

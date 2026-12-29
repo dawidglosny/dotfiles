@@ -273,6 +273,11 @@ log_event() {
     case "$key" in '' | *[!A-Za-z0-9_]*) die "invalid key: $key" ;; esac
     line="$line,\"$key\":\"$value\""
   done
+  # The Claude Code session, so the dashboard can open the conversation again after its tab was closed
+  case "${CLAUDE_CODE_SESSION_ID:-}" in
+    '' | *[!A-Za-z0-9-]*) ;;
+    *) [ "$type" = overlap ] || line="$line,\"session\":\"$CLAUDE_CODE_SESSION_ID\"" ;;
+  esac
   mkdir -p "$dir"
   printf '%s}\n' "$line" >> "$dir/events.jsonl"
 }
@@ -422,6 +427,7 @@ case "$cmd" in
     remember_root
     [ -f "$dir/stage" ] || printf 'intake\n' > "$dir/stage"
     WEZTERM_PANE="$pane"
+    CLAUDE_CODE_SESSION_ID="" # the agent's comes as session=…, not the one this runs in
     log_event "$dir" "$id" start by=dashboard "$@"
     write_pane "$dir" force
     printf 'ticket: #%s handed to the agent in pane %s\n' "$id" "$pane"

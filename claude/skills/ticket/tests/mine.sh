@@ -17,7 +17,7 @@ trap cleanup EXIT
 fail() { printf 'mine test: FAIL %s\n' "$*" >&2; exit 1; }
 ticket="$here/bin/ticket"
 export XDG_STATE_HOME="$tmp/state" HOME="$tmp/home" TICKET_GLOBAL_CONFIG="$tmp/global.json"
-unset WEZTERM_PANE REDMINE_URL REDMINE_API_KEY || true
+unset WEZTERM_PANE WEZTERM_UNIX_SOCKET CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR REDMINE_URL REDMINE_API_KEY || true
 
 # A fake gh: logs every call to gh.log, answers the list and the labels of issue 5
 mkdir -p "$tmp/bin" "$HOME"
@@ -135,6 +135,53 @@ assert (t["title"], t["pane"], t["agent"], t["column"], t["stage"]) == \
 PY
 grep -q "spawn --cwd $PWD -- .*claude '/ticket 91'" "$tmp/wezterm.log" || fail "spawn: $(cat "$tmp/wezterm.log")"
 grep -q '^91	intake' "$HOME/.cache/wezterm-claude/42.ticket" || fail "the pane's ticket for the tab"
+# Enter: the tab while its session is open; after it was closed the same conversation in a new tab, from the folder it
+# belongs to (or the repository when that is gone); a run without a known session says so
+rm -f "$HOME/.cache/wezterm-claude/42" "$HOME/.cache/wezterm-claude/42.ticket"
+mkdir -p "$HOME/.claude/projects"
+WEZTERM_PANE=9 python3 - "$here/dash" "$PWD" "$tmp/wezterm.log" <<'PY' || fail "a closed session"
+import json, os, re, sys; sys.path.insert(0, sys.argv[1]); root, log = sys.argv[2:]; sys.argv = sys.argv[:1]
+import tui
+os.environ.pop("CLAUDE_CONFIG_DIR", None)
+run = lambda: {x["key"]: x for x in tui.snapshot()["tickets"]}["site/91"]  # noqa: E731
+t = run()
+assert re.fullmatch(r"[0-9a-f-]{36}", t["session"]) and not tui.tab_open(t), t
+assert "session is closed" in tui.next_step(t, "New", 0)[0], tui.next_step(t, "New", 0)
+assert "no longer has the conversation" in tui.go_to_agent(t, root)
+for cwd, folder in ((root, root), (root + "/gone", root)):
+    d = os.path.join(os.path.expanduser("~/.claude/projects"), re.sub(r"[^A-Za-z0-9]", "-", cwd))
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, t["session"] + ".jsonl")
+    with open(path, "w") as f:
+        f.write('{"type":"summary"}\n' + json.dumps({"cwd": cwd}) + "\n")
+    said = tui.go_to_agent(t, root)
+    assert said == "the session of #91 opened again in a new tab", said
+    last = open(log).read().strip().splitlines()[-1]
+    assert f"spawn --cwd {folder} -- " in last and f"claude --resume {t['session']}" in last, last
+    os.unlink(path)
+    again = run()
+    assert again["session"] == t["session"] and again["title"] == "Eksport do PDF" and tui.tab_open(again), again
+    assert tui.go_to_agent(again, root) == "" and "activate-pane --pane-id 42" in open(log).read()
+    os.unlink(tui.PANE_DIR / "42.ticket")
+# WezTerm closed with the agent at work, then started again: the files left behind are not about its new panes
+for name, body in (("42", "working 1"), ("42.ticket", "91\tintake\t")):
+    (tui.PANE_DIR / name).write_text(body + "\n")
+t = run()
+assert tui.tab_open(t) and t["agent"] == "working", t
+socket = log + ".sock"
+open(socket, "w").close()
+os.utime(socket, (2e9, 2e9))
+os.environ["WEZTERM_UNIX_SOCKET"] = socket
+t = run()
+assert not tui.tab_open(t) and t["agent"] is None, t
+assert "enter opens it again" in tui.next_step(t, "New", 0)[0]
+del os.environ["WEZTERM_UNIX_SOCKET"]
+for name in ("42", "42.ticket"):
+    os.unlink(tui.PANE_DIR / name)
+assert "older run" in tui.go_to_agent(dict(t, session=""), root)
+assert "PR" not in tui.next_step(dict(t, stage="done", mr="http://x"), "Review", 0)[0]
+assert "waits for your review" in tui.next_step(dict(t, stage="done", mr="http://x"), "Review", 0)[0]
+PY
 "$ticket" handed 91 'x;y' 2>/dev/null && fail "handed should refuse an odd pane"
 rm -rf "$XDG_STATE_HOME/claude-ticket/site/91" "$tmp/bin/wezterm"
 
@@ -227,7 +274,7 @@ tail -n 1 "$XDG_STATE_HOME/claude-ticket/shop/1234/events.jsonl" | grep -q '"typ
 # The ticket screen shows the agent working on it and its steps in the history (the status it set comes from the
 # tracker, not twice)
 screen="$(python3 "$here/dash/tui.py" --once 120x34 --ticket 1234)"
-for want in '· implement · last step' '● start' '● handoff  Zrobiłem eksport'; do
+for want in '· implement · last step' '● start' '● handoff   Zrobiłem eksport'; do
   printf '%s\n' "$screen" | grep -qF -- "$want" || fail "the ticket screen has no '$want':
 $screen"
 done
@@ -240,7 +287,7 @@ cd "$tmp"
 frame="$(python3 "$here/dash/tui.py" --once 140x30 --focus mine)"
 [ "$(grep -c '^search issues' "$GH_LOG")" = 1 ] && ! grep -q '^issue list' "$GH_LOG" || fail "GitHub asked more than once: $(cat "$GH_LOG")"
 for want in '─my tickets (4)' '#5      test' 'Dark "mode"  site' 'Elsewhere  other' 'Błąd logowania  Shop' \
-  '· agent: implement' \
+  '· implement' \
   ' TICKETS '; do
   printf '%s\n' "$frame" | grep -qF -- "$want" || fail "dashboard has no '$want':
 $frame"
@@ -261,6 +308,14 @@ assert tui.View.work_repo(by["1260"], snap) is None, "#1260 has no agent: only t
 assert tui.View.work_repo(by["1234"], snap)[0] == "shop", "#1234: the repository its agent works in"
 assert "repos" not in by["5"] and tui.View.work_repo(by["5"], snap)[0] == "site", by["5"]
 assert tui.project_key(by["1260"]).endswith("127.0.0.1:8766|Shop"), tui.project_key(by["1260"])
+# The right side follows my tickets: the run on the picked one, or what the list says when no agent is on it
+view = tui.View()
+view.focus = "mine"
+screen = lambda: "\n".join("".join(t for t, _ in r) for r in tui.frame(snap, view, 140, 40, mine))  # noqa: E731
+view.mine_sel = by["1234"]["key"]
+assert view.shown(snap, mine)["id"] == "1234" and "live ▶" in screen(), screen()
+view.mine_sel = by["1260"]["key"]
+assert view.shown(snap, mine) is None and "no agent on it" in screen() and "live ▶" not in screen(), screen()
 mine.items = [dict(by["1260"], key=str(n), status=s) for n, s in enumerate(["New", "Review", "In progress", "Review"])]
 view = tui.View()
 assert [m["key"] for m in view.mine_visible(mine)] == ["2", "1", "3", "0"], "my tickets by status"

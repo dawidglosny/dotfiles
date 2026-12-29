@@ -3,16 +3,18 @@
 drawn with curses in the terminal's own colors, so in WezTerm it has the zenbones palette of Neovim.
 
   ╭ flow ─ a lane per open ticket through the stages, ● the agent at work ≈, ? waits for you; the newest events ╮
-  ┌ my tickets ─ assigned to you in the trackers of your repositories, by status ┐
-  ┌ needs you ┐┌ building ┐┌ agent review ┐┌ your review ┐   tickets by who has the next move
-  ┌ ticket #1234 ─ stages, event log (replay) ┐┌ review · diff · tests ┐
+  ┌ agents ─ the runs by who has the next move ┐┌ ticket #1234 ─ the selected one: stages, event log (replay) ┐
+  ┌ my tickets ─ assigned to you, by status ───┐┌ review · diff · tests ──────────────────────────────────────┐
    NORMAL │ shop │ #1234 review                                   keys
 
-  Enter: ╭ ticket: data, agent, description ╮╭ history ◆ tracker ● agent ╮   one ticket, Esc back
+  Enter: ╭ flow ─ the way of the run: ✓ stages with their time, ↺ back in one, ✗ blocked ╮   one ticket, Esc back
+         ╭ ticket: data, agent, description ╮╭ history ◆ tracker ● agent, by stage ╮
+
+The flow is there only while an agent works or needs you. Under 110 columns everything is stacked, the runs in columns.
 
 Keys: Tab my tickets / the board, j/k ticket, Enter the ticket screen (one ticket: its data, the agent working on
 it and the statuses it can move to on the left; its history on the right, the tracker's comments and changes ◆ with
-the agent's steps ●; Tab switches, j/k ctrl-d/u scroll, Enter goes to the agent's tab, Esc back), s status (picked
+the agent's steps ●; Tab switches, j/k ctrl-d/u scroll, Enter goes to the agent's session, also a closed one, h/l stage by stage, Esc back), s status (picked
 from those allowed), c comment (in $EDITOR, posted after y), A assignee (picked from the project's members), g hand
 it to an agent (a note on what you did, then /ticket in a new WezTerm tab; it continues your branch), x close a run
 (done, logged here; then its worktree removed if it is merged or pushed and clean), u reload my tickets, [ ] step through the log, r live, d the full diff in less, o ticket, p PR/MR, f repository, a merged
@@ -34,17 +36,19 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 import textwrap
 from urllib.parse import urlsplit
 import threading
 import time
 import webbrowser
 from datetime import datetime
+from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ next to the skill
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
-from server import snapshot, state_root  # noqa: E402
+from server import PANE_DIR, from_this_wezterm, snapshot, state_root  # noqa: E402
 import config as ticket_config  # noqa: E402
 
 REFRESH = 2.0
@@ -95,6 +99,8 @@ def hhmm(ts):
 def event_text(e):
     kind = e.get("type")
     join = lambda *xs: " · ".join(x for x in xs if x)  # noqa: E731
+    if kind == "start" and e.get("resumed"):
+        return "the session opened again"
     if kind == "start":
         return join(e.get("title"), e.get("url"))
     if kind == "stage":
@@ -120,13 +126,13 @@ def event_text(e):
     if kind == "status":
         return f"set to {e.get('name', '')} in the tracker"
     return e.get("text") or " ".join(f"{k}={v}" for k, v in e.items()
-                                     if k not in ("ts", "repo", "ticket", "type", "pane"))
+                                     if k not in ("ts", "repo", "ticket", "type", "pane", "session"))
 
 
 def ticket_env():
-    """The environment for bin/ticket: without WEZTERM_PANE, or an event logged from the dashboard would name the
-    dashboard's pane as the one the agent works in."""
-    return {k: v for k, v in os.environ.items() if k != "WEZTERM_PANE"}
+    """The environment for bin/ticket: without WEZTERM_PANE and the Claude Code session, or an event logged from the
+    dashboard would name the dashboard's own as those the agent works in."""
+    return {k: v for k, v in os.environ.items() if k not in ("WEZTERM_PANE", "CLAUDE_CODE_SESSION_ID")}
 
 
 def run_ticket(root, *args, timeout=60):
@@ -287,9 +293,18 @@ class Detail:
         self.ticket = Ticket(target)
         self.focus = "right"
         self.scroll = {"left": 0, "right": None}  # right None: stick to the newest
+        self.step = None  # h/l: the visit of the flow (visits) the history is scrolled to
+        self.anchors = []  # the history's line of each visit, from the last frame
         self.shown = {}  # name -> (first line shown, the last possible first line, lines shown), from the last frame
 
+    def step_by(self, n):
+        if self.anchors:
+            last = len(self.anchors) - 1
+            self.step = max(0, min(last, (last if self.step is None else self.step) + (0 if self.step is None and n > 0 else n)))
+            self.focus = "right"
+
     def scroll_by(self, n):
+        self.step = None
         first, top, _ = self.shown.get(self.focus, (0, 0, 1))
         new = max(0, first + n)
         self.scroll[self.focus] = None if self.focus == "right" and new >= top else min(new, top)
@@ -443,6 +458,16 @@ class View:
             if m["key"] == self.mine_sel:
                 return m
         return ms[0] if ms else None
+
+    def shown(self, snap, mine):
+        """The run whose log, diff and tests are on the screen: the one picked on the board, or the one on the picked
+        ticket of mine (None without an agent on it)."""
+        if self.focus != "mine" or mine is None:
+            return self.selected(snap)
+        m = self.mine_selected(mine)
+        where = m and self.work_repo(m, snap)
+        run = self.agent_of(snap, where[0], str(m.get("id"))) if where else None
+        return run if run and not run["archived"] else None
 
     def agent_of(self, snap, repo, tid):
         """The /ticket session of that ticket on the board, if there is one (the open one before a merged one)."""
@@ -635,8 +660,8 @@ WAVE = "≈∼~∼"
 def flow_strip(snap, view, width, height):
     """The flow above the board: every open ticket a lane through the stages, its marker where it is (● the agent
     at work, pulsing, with a wave running to the next stage; ? it waits for you, blinking; ✗ blocked; ✓ done), and
-    the newest events of all tickets flowing under it. [] when there is no room or nothing open."""
-    tickets = [t for t in view.visible(snap) if not t["archived"]]
+    the newest events of all tickets flowing under it. [] when there is no room or no agent works or needs you."""
+    tickets = [t for t in view.visible(snap) if not t["archived"] and state(t) in ("waiting", "blocked", "working")]
     if not tickets or height < 26 or width < 60:
         return []
     order = {"waiting": 0, "blocked": 1, "working": 2, "idle": 3, "done": 4}
@@ -701,11 +726,12 @@ def flow_strip(snap, view, width, height):
         lines.append([(hhmm(ts) + "  ", "dim"), (f"#{t['id']}".ljust(id_w), "fg"), (icon + " ", style),
                       (f"{kind:<14} ", style), (event_text(e), "dim")])
     more = len(tickets) - len(lanes)
-    title = [("flow", "hi"), (f" · {len(tickets)} open" + (f", {more} more on the board" if more > 0 else ""), "dim")]
+    title = [("flow", "hi"), (f" · {len(tickets)} active" + (f", {more} more on the board" if more > 0 else ""), "dim")]
     return boxed(title, lines, width, len(lines) + 2, corners="╭╮╰╯")
 
 
-def mine_box(snap, view, mine, width, cap):
+def mine_box(snap, view, mine, width, cap, fill=False):
+    """My tickets in at most cap rows (fill: exactly cap)."""
     now = snap["now"]
     focused = view.focus == "mine"
     ms = view.mine_visible(mine)
@@ -721,26 +747,27 @@ def mine_box(snap, view, mine, width, cap):
         status = m.get("status") or ""
         first = status.lower() != previous  # the first of its status names the group, the others repeat it dimmed
         previous = status.lower()
-        line = [("> " if on else "  ", "hi"), (f"#{m.get('id', ''):<7}", "blue"),
-                (f"{status[:status_w]:<{status_w}}  ", "hi+bold" if first else "dim"), (m.get("title") or "", "hi"),
-                (f"  {m['label']}", "dim")]
         where = view.work_repo(m, snap)
         agent = agents.get(f"{where[0]}/{m.get('id')}") if where else None
-        if agent:
-            st = state(agent)
-            line.append((f"  {ICON[st]} agent: {agent['stage']}", STYLE_OF_STATE[st]))
+        line = [("> " if on else "  ", "hi"), (f"#{m.get('id', ''):<7}", "blue"),
+                (f"{status[:status_w]:<{status_w}}  ", "hi+bold" if first else "dim")]
+        run = [(f"  {ICON[state(agent)]} {agent['stage']}", STYLE_OF_STATE[state(agent)])] if agent else []
+        room = width - 3 - length(line) - length(run)  # the title gives way to the agent, the project to both
+        title = clip([(m.get("title") or "", "hi")], room)
+        label = [(f"  {m['label']}", "dim")]
+        line += title + (label if length(title + label) <= room else []) + run
         lines.append([(text, f"{style}+sel" if on else style) for text, style in line])
     if not ms:
         lines.append([("  loading…" if mine.loading or mine.fetched is None else
                        "  -- nothing assigned to you --", "dim")])
         if mine.untracked and not mine.loading:
             names = ", ".join(mine.untracked[:6]) + (" …" if len(mine.untracked) > 6 else "")
-            lines.append([(f"  no tracker set for {names}: claude/ticket.local.json in the dotfiles (see ticket.example.json)",
-                           "orange")])
+            lines += wrapped(f"no tracker set for {names}: claude/ticket.local.json in the dotfiles (see ticket.example.json)",
+                             width - 4, "orange", indent="  ")
     for error in mine.errors[:2]:
-        lines.append([("  ✗ " + error, "red")])
+        lines += wrapped("✗ " + error, width - 4, "red", indent="  ")
     info = ("loading…" if mine.loading else f"{ago(now - mine.fetched)} ago" if mine.fetched else "")
-    height = min(cap, len(lines) + 2)
+    height = cap if fill else min(cap, len(lines) + 2)
     room = height - 2
     start = max(0, (scroll_to or 0) - room + 1)  # as boxed scrolls
     count = f" ({len(ms)})" if len(ms) <= room else f" {start + 1}–{min(start + room, len(ms))} of {len(ms)}"
@@ -754,6 +781,29 @@ def short_time(ts):
     return time.strftime("%d.%m %H:%M", time.localtime(ts)) if ts else "--.-- --:--"
 
 
+def next_step(agent, status, now):
+    """What is up to you now, on the first line of the ticket screen: (text, style)."""
+    if not agent or agent["archived"]:
+        return "no agent on it · g hands it to one", "dim"
+    st, back = state(agent), "enter: its session"
+    if st == "done":
+        if status_rank(status)[0] == 5:
+            return "finished · x takes it off the board", "green"
+        if agent["mr"]:
+            return "the draft waits for your review · p opens it, d the diff", "green"
+        return "the agent is done, without a PR/MR · d: the diff", "green"
+    if st == "blocked":
+        return f"blocked, it needs you · {back}", "red"
+    if agent["agent"] == "waiting":
+        return f"the agent waits for your answer · {back}", "orange"
+    if agent["agent"] == "working":
+        in_stage = agent["durations"].get(agent["stage"], 0)
+        return f"nothing, the agent works: {agent['stage']}" + (f", {ago(in_stage)}" if in_stage else ""), "blue"
+    if agent["agent"]:
+        return f"the agent ended its turn in {agent['stage']} · {back}", "orange"
+    return f"stopped in {agent['stage']}, its session is closed · enter opens it again", "orange"
+
+
 def ticket_lines(tk, agent, now, width):
     """The left side of the ticket screen: the head with what s and A can change, the agent, the text."""
     inner = width - 4
@@ -761,7 +811,10 @@ def ticket_lines(tk, agent, now, width):
     if d is None:
         error = tk.errors.get("view")
         return [[(f"✗ {error}", "red")]] if error else [[("loading…", "dim")]]
-    lines = wrapped(d.get("title") or "(no title)", inner, "bold") + [[]]
+    step, style = next_step(agent, d.get("status"), now)
+    lines = [[("→ ", style + "+bold")] + line if n == 0 else [("  ", None)] + line
+             for n, line in enumerate(wrapped(step, inner - 2, style))]
+    lines += [[]] + wrapped(d.get("title") or "(no title)", inner, "bold") + [[]]
     names = tk.status_names()
     if names is None:
         options = "s: …" if not tk.errors.get("statuses") else "s: type one"
@@ -795,11 +848,11 @@ def ticket_lines(tk, agent, now, width):
         if agent["agent"] == "waiting":
             asked = [e for e in agent["events"] if e.get("type") == "question"]
             lines.append([("  ? waiting for you", "orange+bold"),
-                          (" · Enter: its tab" if agent.get("pane") else "", "dim")])
+                          (" · enter: its session", "dim")])
             if asked:
                 lines += wrapped(f"\u201e{asked[-1].get('text', '')}\u201d", inner, "orange", indent="    ")
         elif agent["agent"] == "working" and agent.get("pane"):
-            lines.append([("  working · Enter: its tab", "dim")])
+            lines.append([("  working · enter: its session", "dim")])
         if agent["findings"]:
             fixed = sum(f["outcome"] == "fixed" for f in agent["findings"])
             lines.append([("  review ", "dim"), (f"{len(agent['findings'])} findings, {fixed} fixed", "fg")])
@@ -816,15 +869,99 @@ def ticket_lines(tk, agent, now, width):
     return lines
 
 
+def visits(agent, now):
+    """The way of a run through the stages, in order, also back and into blocked: {name, seconds, events, ts}. A stage
+    logged twice in a row is one visit; the last one runs until now, or has no time when it is done."""
+    out = []
+    for e in agent["events"]:
+        if e.get("type") == "stage":
+            if not out or out[-1]["name"] != e.get("name"):
+                out.append({"name": e.get("name") or "?", "ts": epoch(e.get("ts")), "events": []})
+        elif out:
+            out[-1]["events"].append(e)
+    for v, after in zip(out, out[1:] + [None]):
+        v["seconds"] = after["ts"] - v["ts"] if after else None if v["name"] == "done" else now - v["ts"]
+    return out
+
+
+def visit_note(v):
+    """What happened in a stage, in a few words: ["1 commit", "2 tests"]."""
+    count = lambda kind: sum(e.get("type") == kind for e in v["events"])  # noqa: E731
+    return [f"{n} {word}{'s' if n > 1 else ''}" for word, n in
+            ((w, count(w)) for w in ("question", "commit", "test", "finding")) if n]
+
+
+def flow_path(agent, stages, now, width, phase, max_rows=2, step=None):
+    """The flow on the ticket screen: the visits joined by a line (✓ passed, ↺ back in a stage, ✗ blocked, the
+    current one as in the flow of the dashboard), under each its time and what happened, then the stages ahead, dim.
+    Goes on in the next row when the width ends; of a long way the last max_rows rows, or those with step, the visit
+    picked with h/l."""
+    way = visits(agent, now)
+    if not way:
+        return []
+    st, pulse, seen, nodes = state(agent), phase % 2 == 0, set(), []
+    for i, v in enumerate(way):
+        name = v["name"]
+        if i == len(way) - 1:
+            icon, style = {"working": ("●" if pulse else "○", "blue+bold"), "waiting": ("?", "orange+bold"),
+                           "blocked": ("✗", "red+bold"), "done": ("✓", "green+bold")}.get(st, ("○", "fg"))
+        else:
+            icon, style = ("✗", "red") if name == "blocked" else ("↺", "orange") if name in seen else ("✓", "green")
+        seen.add(name)
+        when = ago(v["seconds"]) if v["seconds"] is not None else time.strftime("%H:%M", time.localtime(v["ts"]))
+        nodes.append((icon, name, style, when, visit_note(v)))
+    reached = [stages.index(v["name"]) for v in way if v["name"] in stages]
+    now_at = len(nodes) - 1
+    if st != "done":
+        nodes += [("·", name, "dim", "", []) for name in stages[(reached[-1] if reached else -1) + 1:]]
+    rows, row, used = [], [], 0
+    for n, node in enumerate(nodes):
+        need = max(len(text) for text in [node[1], node[3]] + node[4]) + 6
+        if row and used + need > width:
+            rows.append(row)
+            row, used = [], 0
+        row.append((n, node, need))
+        used += need
+    rows.append(row)
+    lines, cut_rows = [], max(0, len(rows) - max_rows)
+    if step is not None:
+        cut_rows = min(cut_rows, next(i for i, row in enumerate(rows) if any(n == step for n, _, _ in row)))
+    if cut_rows:
+        lines.append([(f"… {sum(len(x) for x in rows[:cut_rows])} steps before", "dim")])
+    for row in rows[cut_rows:cut_rows + max_rows]:
+        spare = min(8, (width - sum(need for _, _, need in row)) // len(row))  # room shared between the lines
+        top, times, notes = [], [], []
+        for n, (icon, name, style, when, note), need in row:
+            cell = need + spare
+            top += [(icon + " ", style), (name, "hi+bold+sel" if n == step else style if n == now_at else
+                                          "dim" if n > now_at else "hi"), (" ", None)]
+            gap = cell - len(name) - 3
+            if n == len(nodes) - 1:
+                top.append((" " * gap, None))
+            elif n == now_at and st == "working":
+                top.append(("".join(WAVE[(x - phase) % len(WAVE)] for x in range(gap - 1)) + " ", "blue"))
+            else:
+                top.append(("─" * (gap - 1) + " ", "line"))
+            times.append((f"  {when}".ljust(cell), "dim"))
+            notes.append((note, cell))
+        under = [[(f"  {note[i] if i < len(note) else ''}".ljust(cell), "dim") for note, cell in notes]
+                 for i in range(max(len(note) for note, _ in notes))]
+        lines += ([[]] if lines else []) + [top, times] + under
+    return lines
+
+
 # Agent events the tracker's history shows itself (the agent or the dashboard changed the ticket there)
 MIRRORED = {"status", "comment", "assign"}
 
 
-def history_lines(tk, agent, activity, width):
+def history_lines(tk, agent, activity, width, now, anchors=None, step=None):
     """The right side: the tracker's comments and changes (◆), the agent's steps (●) and the dashboard's own steps
-    that run or failed (◇), oldest first."""
+    that run or failed (◇), oldest first; each stage of the agent is a heading. A bot's comment takes one line.
+    anchors: a list that gets the line of each stage's heading; step: the one picked with h/l."""
     inner = width - 4
-    entries = []
+    entries, times, started = [], {}, False
+    if agent:  # the time of each visit, for its heading
+        times = {(v["name"], v["ts"]): v["seconds"] for v in visits(agent, now)}
     for h in tk.history or []:
         entries.append((epoch(h.get("date")), "tracker", h))
     for e in (agent or {}).get("events", []):
@@ -841,7 +978,10 @@ def history_lines(tk, agent, activity, width):
     for ts, source, e in entries:
         when = (short_time(ts) + " ", "dim")
         if source == "tracker":
-            if e.get("kind") == "comment":
+            if e.get("kind") == "comment" and re.search(r"\bbot\b", e.get("author") or "", re.I):
+                text = " · ".join(x.strip() for x in as_text(e.get("text")).splitlines() if x.strip())
+                lines.append([when, ("◆ ", "dim"), (f"{e['author']}: {text}", "dim")])
+            elif e.get("kind") == "comment":
                 lines += [[], [when, ("◆ ", "blue"), (e.get("author") or "?", "blue+bold"), (" commented", "dim")]]
                 lines += wrapped(as_text(e.get("text")), inner, indent="    ")
                 lines.append([])
@@ -850,8 +990,29 @@ def history_lines(tk, agent, activity, width):
                               (f"  {e.get('author')}" if e.get("author") else "", "dim")])
         elif source == "agent":
             kind = e.get("type", "")
-            lines.append([when, ("● ", "purple"), (f"{kind:<9}", STYLE_OF_TYPE.get(kind, "dim")),
-                          (event_text(e), "fg")])
+            if kind == "start":
+                if started and not e.get("resumed"):  # /ticket run again on the same ticket
+                    continue
+                started = True
+            if kind == "stage":
+                name = e.get("name") or "?"
+                style = "red+bold" if name == "blocked" else "green+bold" if name == "done" else "blue+bold"
+                if (name, ts) in times:  # not when it is logged again in the same visit
+                    spent = f" · {ago(times[name, ts])}" if times[name, ts] is not None else ""
+                    head = [when, ("── ", "line"), (name, style), (spent + " ", "dim")]
+                    head.append(("─" * max(0, inner - length(head)), "line"))
+                    if anchors is not None:
+                        if step == len(anchors):
+                            head = [(text, (style or "fg") + "+sel") for text, style in head]
+                        anchors.append(len(lines) + 1)
+                    lines += [[], head]
+                if e.get("reason"):
+                    lines += wrapped(e["reason"], inner, indent=" " * 14)
+                continue
+            texts = wrapped(event_text(e), inner - 24) or [[]]
+            lines.append([when, ("● ", "purple"), (f"{'reply' if kind == 'finding_answer' else kind:<9} ",
+                                                   STYLE_OF_TYPE.get(kind, "dim"))] + texts[0])
+            lines += [[(" " * 24, None)] + line for line in texts[1:]]
         else:
             lines.append([when, ("◇ ", "red" if e["icon"] == "✗" else "dim"), (f"{e['icon']} {e['text']}",
                                                                               "red" if e["icon"] == "✗" else "fg")])
@@ -875,12 +1036,22 @@ def detail_frame(snap, view, width, height, foot_w=None):
     head = clip(head, width - length(right) - 1)
     rows = [head + [(" " * (width - length(head) - length(right)), None)] + right]
 
-    body_h = height - 2  # the header and the footer
+    if agent and height >= 30:
+        phase = int(time.time() * 4) if view.phase is None else view.phase
+        path = flow_path(agent, snap["stages"], snap["now"], width - 4, phase, max_rows=2 if height >= 45 else 1,
+                         step=dt.step)
+        if path:
+            total = ago(sum(v["seconds"] or 0 for v in visits(agent, snap["now"])))
+            rows += boxed([(" flow ", "hi"), (f"· {total} ", "dim")], path, width, len(path) + 2, corners="╭╮╰╯")
+    body_h = height - len(rows) - 1  # the header, the flow and the footer
     wide = width >= 100
     left_w = max(40, width * 9 // 20) if wide else width
     left = ticket_lines(tk, agent, snap["now"], left_w)
     right_w = width - left_w if wide else width
-    hist = history_lines(tk, agent, view.activity, right_w)
+    dt.anchors = []
+    hist = history_lines(tk, agent, view.activity, right_w, snap["now"], dt.anchors, dt.step)
+    if dt.step is not None and dt.step < len(dt.anchors):
+        dt.scroll["right"] = dt.anchors[dt.step]
     left_h, right_h = (body_h, body_h) if wide else (body_h // 2, body_h - body_h // 2)
 
     def box(name, title, lines, w, h):
@@ -903,8 +1074,8 @@ def detail_frame(snap, view, width, height, foot_w=None):
 
     foot = [(" TICKET ", "mode"), (f" {repo} ", "seg"), (f" #{tid} {d.get('status') or ''} ", "bar")]
     keys = view.message or view.activity.recent() or (
-        "? all keys · s status · c comment · " + ("enter agent's tab · " if agent and agent.get("pane") else "g hand to agent · ")
-        + "tab ticket/history · j/k scroll · esc back")
+        "? all keys · s status · c comment · " + ("enter its session · " if agent and (agent.get("pane") or agent.get("session")) else "g hand to agent · ")
+        + "h/l stage · j/k scroll · tab ticket/history · esc back")
     keys = clip([(f" {keys} ", "bar-dim")], foot_w - length(foot))
     rows = [clip(r, width) for r in rows[:height - 1]] + [[] for _ in range(max(0, height - 1 - len(rows)))]
     rows.append(clip(foot + [(" " * max(0, foot_w - length(foot) - length(keys)), "bar")] + keys, foot_w))
@@ -926,9 +1097,9 @@ KEYS_BOARD = [("j / k", "move"), ("tab", "my tickets / the board"), ("enter", "o
     ("[ / ]", "step through the log"), ("r", "the log back to live"), None,
     ("f", "next repository"), ("a", "merged tickets on / off"), ("u", "reload my tickets"), ("w", "the web page"),
     ("q", "quit")]
-KEYS_DETAIL = [("tab", "the ticket / its history"), ("j / k", "scroll"), ("^d / ^u", "scroll by half a page"),
+KEYS_DETAIL = [("tab", "the ticket / its history"), ("j / k", "scroll"), ("h / l", "stage by stage"), ("^d / ^u", "scroll by half a page"),
                ("G", "to the end"), None] + KEYS_TICKET + [
-    ("enter", "the agent's tab"), ("o", "the ticket in the browser"), ("p", "the PR/MR in the browser"),
+    ("enter", "the agent's session, also closed"), ("o", "the ticket in the browser"), ("p", "the PR/MR in the browser"),
     ("d", "the full diff"), ("r", "reload"), ("esc", "back")]
 
 
@@ -961,6 +1132,100 @@ def ticket_window(board, snap, view, width, height):
     return rows + [inner[-1]]
 
 
+def agents_box(tickets, view, now, width, cap, fill=False):
+    """The runs as one list, under who has the next move; only the groups that have any. At most cap rows."""
+    lines, scroll_to = [], None
+    for key, title, style in COLUMNS:
+        group = [t for t in tickets if ("yours" if t["archived"] else t["column"]) == key]
+        if not group:
+            continue
+        lines += ([[]] if lines else []) + [[(title, STYLE_OF_STATE[style] + "+bold"), (f" ({len(group)})", "dim")]]
+        for t in group:
+            lines += card(t, now, t["key"] == view.sel, view.focus == "board")
+            if t["key"] == view.sel:
+                scroll_to = len(lines) - 1
+    if not lines:
+        lines = [[("no agent runs · ", "dim"), ("g", "hi"), (" on a ticket starts one", "dim")]]
+    title = [("agents", ("blue" if view.focus == "board" else "fg") + "+bold"), (f" ({len(tickets)})", "dim")]
+    return boxed(title, lines, width, cap if fill else min(cap, len(lines) + 2), scroll_to)
+
+
+def board_columns(tickets, view, now, width, body_h):
+    """The runs on a narrow terminal: four columns (or two rows of two), each a box of cards."""
+    per_row = 4 if width >= 96 else 2
+    col_w = width // per_row
+    board_cap = max(6, int(body_h * (0.5 if per_row == 4 else 0.55)) // (4 // per_row))
+    rows, groups = [], []
+    for key, title, style in COLUMNS:
+        cards, scroll_to = [], None
+        for t in tickets:
+            if ("yours" if t["archived"] else t["column"]) != key:
+                continue
+            if t["key"] == view.sel:
+                scroll_to = len(cards) + 2
+            cards += card(t, now, t["key"] == view.sel, view.focus == "board")
+        if not cards:
+            cards = [[(" -- empty --", "dim")]]
+        groups.append(([(title, STYLE_OF_STATE[style] + "+bold"),
+                        (f" ({sum(1 for t in tickets if ('yours' if t['archived'] else t['column']) == key)})", "dim")],
+                       cards, scroll_to))
+    box_h = min(board_cap, max(len(g[1]) for g in groups) + 2)
+    for start in range(0, 4, per_row):
+        row_groups = groups[start:start + per_row]
+        widths = [col_w] * (per_row - 1) + [width - col_w * (per_row - 1)]
+        rows += side_by_side(*(boxed(title, cards, w, box_h, scroll_to)
+                               for (title, cards, scroll_to), w in zip(row_groups, widths)))
+    return rows
+
+
+def detail_boxes(sel, snap, view, mine, width, height, split=True):
+    """The selected ticket: its head, stages and log, and under them the review, the diff and the tests (split: in a
+    box of their own). A ticket of mine without an agent: what the tracker's list says about it."""
+    if not sel:
+        m = view.mine_selected(mine) if mine is not None and view.focus == "mine" else None
+        if not m:
+            return boxed([("ticket", "hi")], [[("No tickets yet. In a repository: ", "dim"), ("/ticket 123", "hi"),
+                                               (" in Claude Code.", "dim")]], width, height)
+        lines = wrapped(m.get("title") or "(no title)", width - 4, "bold") + [
+            [("status   ", "dim"), (m.get("status") or "-", "fg")], [("project  ", "dim"), (m["label"], "fg")],
+            [(m.get("url") or "", "dim")], [], [("no agent on it", "dim")], [],
+            [("enter ", "blue+bold"), ("its text and history", "dim")],
+            [("g     ", "blue+bold"), ("hand it to an agent", "dim")]]
+        return boxed([(f"ticket #{m.get('id')}", "hi")], lines, width, height)
+    side = side_lines(sel)
+    # The log gets what the review, the diff and the tests leave, but at least a half
+    if split and len(side) + 2 > height // 2:
+        side = [line for line in side if line]
+    side_h = min(len(side) + 2, height // 2) if split else 0
+    cut_off = len(side) + 2 - side_h
+    events = sel["events"]
+    last = len(events) - 1
+    cursor = last if view.cursor is None else min(view.cursor, last)
+    left = head_lines(sel, snap["stages"], width - 4)
+    left.append([])
+    log_start = shown = len(left)
+    for i, e in enumerate(events):
+        future = i > cursor
+        step = e.get("type") == "stage" and not e.get("reason")  # a mere step: quieter than the rest
+        texts = [event_text(e)]
+        if e.get("type") in ("question", "answer") or e.get("reason"):  # to be read whole
+            texts = ["".join(text for text, _ in line) for line in wrapped(event_text(e), width - 3 - 21)]
+        for n, text in enumerate(texts):
+            lead = [(hhmm(e.get("ts")) + " ", "dim"),
+                    (f"{e.get('type', ''):<15}",
+                     "dim" if future or step else STYLE_OF_TYPE.get(e.get("type"), "dim"))]
+            left.append((lead if n == 0 else [(" " * 21, None)]) + [(text, "dim" if future or step else "fg")])
+        if i == cursor:
+            shown = len(left) - 1
+    if not split:
+        left += [[]] + side  # under the log, so the ticket's head stays in view
+    title = [(f"ticket #{sel['id']}", "hi"),
+             (f" · {'live' if view.cursor is None else 'REPLAY'} ▶ {cursor + 1}/{len(events)}", "dim")]
+    box = boxed(title, left, width, height - side_h, scroll_to=shown, pinned=log_start)
+    return box + (boxed([("review · diff · tests", "hi"), (f" ↓{cut_off}" if cut_off > 0 else "", "dim")],
+                        side, width, side_h) if split else [])
+
+
 def board_frame(snap, view, width, height, mine=None):
     now = snap["now"]
     tickets = view.visible(snap)
@@ -988,75 +1253,23 @@ def board_frame(snap, view, width, height, mine=None):
     # The flow of the agents' work, above the board
     rows += flow_strip(snap, view, width, height)
 
-    # My tickets in the trackers, above the board
-    if mine is not None:
-        rows += mine_box(snap, view, mine, width, max(3, (height - 3) // 4))
-
-    # Board: four columns (two rows of two on a narrow terminal), each a box of cards
-    per_row = 4 if width >= 96 else 2
-    col_w = width // per_row
+    shown = view.shown(snap, mine)
     body_h = height - len(rows) - 1  # the footer
-    board_cap = max(6, int(body_h * (0.5 if per_row == 4 else 0.55)) // (4 // per_row))
-    groups = []
-    for key, title, style in COLUMNS:
-        cards, scroll_to = [], None
-        for t in tickets:
-            if ("yours" if t["archived"] else t["column"]) != key:
-                continue
-            if t["key"] == view.sel:
-                scroll_to = len(cards) + 2
-            cards += card(t, now, t["key"] == view.sel, view.focus == "board")
-        if not cards:
-            cards = [[(" -- empty --", "dim")]]
-        groups.append(([(title, STYLE_OF_STATE[style] + "+bold"),
-                        (f" ({sum(1 for t in tickets if ('yours' if t['archived'] else t['column']) == key)})", "dim")],
-                       cards, scroll_to))
-    box_h = min(board_cap, max(len(g[1]) for g in groups) + 2)
-    for start in range(0, 4, per_row):
-        row_groups = groups[start:start + per_row]
-        widths = [col_w] * (per_row - 1) + [width - col_w * (per_row - 1)]
-        rows += side_by_side(*(boxed(title, cards, w, box_h, scroll_to)
-                               for (title, cards, scroll_to), w in zip(row_groups, widths)))
-
-    # The selected ticket: header, stages and log on the left; review, diff and tests on the right
-    detail_h = height - len(rows) - 1
-    if detail_h >= 4:
-        if not sel:
-            rows += boxed([("ticket", "hi")], [[("No tickets yet. In a repository: ", "dim"),
-                                                    ("/ticket 123", "hi"), (" in Claude Code.", "dim")]],
-                          width, detail_h)
-        else:
-            wide = width >= 110
-            left_w = width - (max(44, width * 2 // 5) if wide else 0)
-            events = sel["events"]
-            last = len(events) - 1
-            cursor = last if view.cursor is None else min(view.cursor, last)
-            left = head_lines(sel, snap["stages"], left_w - 4)
-            left += [[], [("── event log", "hi"),
-                          (f"   {'live' if view.cursor is None else 'REPLAY'} ▶ {cursor + 1}/{len(events)}", "dim")]]
-            log_start = shown = len(left)
-            for i, e in enumerate(events):
-                future = i > cursor
-                step = e.get("type") == "stage" and not e.get("reason")  # a mere step: quieter than the rest
-                texts = [event_text(e)]
-                if e.get("type") in ("question", "answer") or e.get("reason"):  # to be read whole
-                    texts = ["".join(text for text, _ in line) for line in wrapped(event_text(e), left_w - 3 - 21)]
-                for n, text in enumerate(texts):
-                    lead = [(hhmm(e.get("ts")) + " ", "dim"),
-                            (f"{e.get('type', ''):<15}",
-                             "dim" if future or step else STYLE_OF_TYPE.get(e.get("type"), "dim"))]
-                    left.append((lead if n == 0 else [(" " * 21, None)]) + [(text, "dim" if future or step else "fg")])
-                if i == cursor:
-                    shown = len(left) - 1
-            if not wide:
-                left += [[]] + side_lines(sel)  # under the log, so the ticket's head stays in view
-            title = [(f"ticket #{sel['id']}", "hi")]
-            left_box = boxed(title, left, left_w, detail_h, scroll_to=shown, pinned=log_start)
-            if wide:
-                right_box = boxed([("review · diff · tests", "hi")], side_lines(sel), width - left_w, detail_h)
-                rows += side_by_side(left_box, right_box)
-            else:
-                rows += left_box
+    if width >= 110 and body_h >= 12:
+        # Pick on the left, read on the right
+        left_w = max(56, min(width * 2 // 5, 110))
+        # The runs get half of the height, or more when my tickets do not need theirs
+        cap = body_h if mine is None else max(body_h // 2, body_h - max(8, len(view.mine_visible(mine)) + 2))
+        left = agents_box(tickets, view, now, left_w, cap, mine is None)
+        if mine is not None:
+            left += mine_box(snap, view, mine, left_w, body_h - len(left), fill=True)
+        rows += side_by_side(left, detail_boxes(shown, snap, view, mine, width - left_w, body_h))
+    else:
+        if mine is not None:
+            rows += mine_box(snap, view, mine, width, max(3, (height - 3) // 4))
+        rows += board_columns(tickets, view, now, width, height - len(rows) - 1)
+        if height - len(rows) - 1 >= 4:
+            rows += detail_boxes(shown, snap, view, mine, width, height - len(rows) - 1, split=False)
 
     # Footer like lualine: mode, repository, ticket, keys
     mode = "NORMAL" if view.cursor is None else "REPLAY"
@@ -1128,9 +1341,16 @@ def show_diff(t, curses, screen):
     base = t["base"] or "main"
     has_origin = subprocess.run(["git", "-C", t["worktree"], "rev-parse", "-q", "--verify", f"refs/remotes/origin/{base}"],
                                 capture_output=True).returncode == 0
+    span = f"{'origin/' if has_origin else ''}{base}...HEAD"
+    check = subprocess.run(["git", "-C", t["worktree"], "diff", "--quiet", span], capture_output=True, text=True)
+    if check.returncode == 0:
+        return f"no commits that differ from {base} yet"
+    if check.returncode != 1:
+        return "✗ git diff: " + ((check.stderr.strip().splitlines() or ["failed"])[-1])
     curses.endwin()
-    subprocess.run(["git", "-C", t["worktree"], "-c", "core.pager=less -R", "diff",
-                    f"{'origin/' if has_origin else ''}{base}...HEAD"])
+    # -+F: git tells less to quit when the diff fits on the screen, so a short one would only flash; -+X: on a screen
+    # of its own, as the dashboard
+    subprocess.run(["git", "-C", t["worktree"], "-c", "core.pager=less -R -+F -+X", "diff", span])
     screen.refresh()
     return ""
 
@@ -1438,19 +1658,96 @@ def close_run(t, root, confirm):
     return f"#{tid} closed and its worktree removed"
 
 
-def go_to_agent(agent):
-    """Enter on the ticket screen: the WezTerm tab the agent works in."""
+def tab_open(agent):
+    """Is the agent's session still open in its WezTerm pane? The pane's .ticket file says so: it goes when the
+    session ends or the pane closes, and names another ticket when the pane's number was given out again."""
     pane = (agent or {}).get("pane") or ""
     if not pane.isdigit():
-        return "no agent tab known for this ticket (g starts one)"
+        return False
+    file = PANE_DIR / f"{pane}.ticket"
+    try:
+        return from_this_wezterm(file) and file.read_text(encoding="utf-8").split("\t")[0].strip() == agent["id"]
+    except OSError:
+        return bool(agent["agent"])  # no such file, but the hooks report a session there
+
+
+def transcript(session):
+    """The file Claude Code keeps the conversation of a session in, or None (it deletes old ones)."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+", session or ""):
+        return None
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
+    return next(iter((home / "projects").glob(f"*/{session}.jsonl")), None)
+
+
+def session_folder(path, root):
+    """Where to run claude --resume: it finds a session only from the folder it belongs to (its transcript lies in a
+    folder named after that path). That one, or the repository when it is gone, like a removed worktree."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    cwd = json.loads(line).get("cwd") or ""
+                except (ValueError, AttributeError):
+                    continue
+                if cwd and re.sub(r"[^A-Za-z0-9]", "-", cwd) == path.parent.name:
+                    return cwd if os.path.isdir(cwd) else root
+    except OSError:
+        pass
+    return root
+
+
+def spawn_tab(folder, command):
+    """A command in a new WezTerm tab, through the login shell (its PATH): (pane, None) or (None, the error)."""
+    shell = os.environ.get("SHELL")
+    args = [shell, "-lc", command] if shell else shlex.split(command)
+    try:
+        pane = subprocess.run(["wezterm", "cli", "spawn", "--cwd", folder, "--", *args], capture_output=True,
+                              text=True, timeout=10, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as error:
+        return None, f"✗ wezterm: {error}"
+    return pane, None
+
+
+def go_to_agent(agent, root=None):
+    """Enter on the ticket screen: the WezTerm tab the agent works in; when it was closed, its conversation again in
+    a new tab (claude --resume), where nothing is sent until you type."""
+    if not agent:
+        return "no agent on this ticket (g starts one)"
+    if not tab_open(agent):
+        return resume(agent, root)
+    pane = agent["pane"]
     if not shutil.which("wezterm"):
         return f"the agent runs in WezTerm pane {pane}"
     try:
         subprocess.run(["wezterm", "cli", "activate-pane", "--pane-id", pane], capture_output=True, timeout=10,
                        check=True)
     except (OSError, subprocess.SubprocessError):
-        return f"✗ pane {pane} is gone (the agent's tab was closed?)"
+        return resume(agent, root)  # the pane is gone, only its file is left
     return ""
+
+
+def resume(agent, root):
+    """The agent's closed conversation in a new tab; the run is logged with the new pane, so the board follows it."""
+    tid, session = agent["id"], agent.get("session") or ""
+    if not session:
+        return "its tab is closed and the log does not know the session (an older run): g starts a new agent"
+    path = transcript(session)
+    if not path:
+        return "its tab is closed and Claude Code no longer has the conversation: g starts a new agent"
+    if not root:
+        return "this repository's folder is not known"
+    folder = session_folder(path, root)
+    if not (os.environ.get("WEZTERM_PANE") and shutil.which("wezterm")):
+        return f"not in WezTerm: run  cd {shlex.quote(folder)} && claude --resume {session}"
+    pane, error = spawn_tab(folder, f"claude --resume {session}")
+    if error:
+        return error
+    if pane.isdigit():
+        fields = [f"{k}={agent[k]}" for k in ("title", "url") if agent.get(k)]
+        ok, line = run_ticket(root, "handed", tid, pane, "resumed=1", f"session={session}", *fields)
+        if not ok:
+            return f"the session of #{tid} opened in a new tab, not on the board: {line}"
+    return f"the session of #{tid} opened again in a new tab"
 
 
 def start_ticket(target, title=""):
@@ -1461,15 +1758,12 @@ def start_ticket(target, title=""):
         return f"✗ odd ticket id: {tid}"
     if not (os.environ.get("WEZTERM_PANE") and shutil.which("wezterm")):
         return f"not in WezTerm: run  cd {root} && claude '/ticket {tid}'"
-    shell = os.environ.get("SHELL")
-    command = [shell, "-lc", f"claude '/ticket {tid}'"] if shell else ["claude", f"/ticket {tid}"]
-    try:
-        pane = subprocess.run(["wezterm", "cli", "spawn", "--cwd", root, "--", *command], capture_output=True,
-                              text=True, timeout=10, check=True).stdout.strip()
-    except (OSError, subprocess.SubprocessError) as error:
-        return f"✗ wezterm: {error}"
+    session = str(uuid.uuid4())  # given here, so it can be opened again also when the agent cannot log
+    pane, error = spawn_tab(root, f"claude '/ticket {tid}' --session-id {session}")
+    if error:
+        return error
     if pane.isdigit():
-        fields = [f"{k}={v}" for k, v in (("title", title), ("url", url)) if v]
+        fields = [f"{k}={v}" for k, v in (("title", title), ("url", url), ("session", session)) if v]
         ok, line = run_ticket(root, "handed", tid, pane, *fields)
         if not ok:
             return f"/ticket {tid} started in a new tab, not on the board: {line}"
@@ -1565,6 +1859,8 @@ def ui(screen, args):
                 dt.scroll_by(1)
             elif ch == "k" or key == curses.KEY_UP:
                 dt.scroll_by(-1)
+            elif ch in ("h", "l") or key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+                dt.step_by(-1 if ch == "h" or key == curses.KEY_LEFT else 1)
             elif ch in ("\x04", " ") or key == curses.KEY_NPAGE:
                 dt.scroll_by(dt.page())
             elif ch in ("\x15", "b") or key == curses.KEY_PPAGE:
@@ -1575,11 +1871,12 @@ def ui(screen, args):
                                          (dt.item or {}).get("title", "")) if where else "hand-over cancelled"
                 fetched = 0.0
             elif ch == "G" or key == curses.KEY_END:
+                dt.step = None
                 dt.scroll[dt.focus] = None if dt.focus == "right" else dt.shown.get("left", (0, 0, 0))[1]
             elif ch in ("s", "c", "A"):
                 act(ch, target, view, screen, attrs, curses, paint, changed)
             elif enter:
-                view.message = go_to_agent(agent)
+                view.message = go_to_agent(agent, snap.get("roots", {}).get(agent["repo"]) if agent else None)
             elif ch == "o" and target[3].startswith(("http://", "https://")):
                 webbrowser.open(target[3])
             elif ch == "p" and agent and agent["mr"].startswith(("http://", "https://")):
@@ -1597,6 +1894,7 @@ def ui(screen, args):
         t = view.selected(snap)
         i = next((n for n, x in enumerate(vs) if t and x["key"] == t["key"]), 0)
         target = view.target(snap, mine)
+        run = view.shown(snap, mine)  # what [ ] d p are about: the run on the screen
         ms = view.mine_visible(mine)
         m = view.mine_selected(mine)
         mi = next((n for n, x in enumerate(ms) if m and x["key"] == m["key"]), 0)
@@ -1606,7 +1904,7 @@ def ui(screen, args):
             view.message = "q quits the dashboard"
             continue
         if ch == "\t":
-            view.focus = "board" if view.focus == "mine" else "mine"
+            view.focus, view.cursor = "board" if view.focus == "mine" else "mine", None
         elif enter and not target:
             view.message = ("no ticket picked" if not (m if view.focus == "mine" else t) else
                             "its repository is not cloned here (or not in projects_dirs)")
@@ -1614,9 +1912,9 @@ def ui(screen, args):
             view.detail = Detail(target, m if view.focus == "mine" else None)
             view.detail.ticket.load()
         elif view.focus == "mine" and (ch == "j" or key == curses.KEY_DOWN) and ms:
-            view.mine_sel = ms[min(mi + 1, len(ms) - 1)]["key"]
+            view.mine_sel, view.cursor = ms[min(mi + 1, len(ms) - 1)]["key"], None
         elif view.focus == "mine" and (ch == "k" or key == curses.KEY_UP) and ms:
-            view.mine_sel = ms[max(mi - 1, 0)]["key"]
+            view.mine_sel, view.cursor = ms[max(mi - 1, 0)]["key"], None
         elif ch in ("s", "c", "g", "A") and not target:
             view.message = ("no ticket picked" if view.focus == "mine" and not m else
                             "its repository is not cloned here (or not in projects_dirs)" if view.focus == "mine" else
@@ -1639,18 +1937,18 @@ def ui(screen, args):
             view.sel, view.cursor = vs[min(i + 1, len(vs) - 1)]["key"], None
         elif (ch == "k" or key == curses.KEY_UP) and vs:
             view.sel, view.cursor = vs[max(i - 1, 0)]["key"], None
-        elif ch == "[" and t:
-            view.cursor = max((len(t["events"]) - 1 if view.cursor is None else view.cursor) - 1, 0)
-        elif ch == "]" and t and view.cursor is not None:
-            view.cursor = None if view.cursor + 1 >= len(t["events"]) - 1 else view.cursor + 1
+        elif ch == "[" and run:
+            view.cursor = max((len(run["events"]) - 1 if view.cursor is None else view.cursor) - 1, 0)
+        elif ch == "]" and run and view.cursor is not None:
+            view.cursor = None if view.cursor + 1 >= len(run["events"]) - 1 else view.cursor + 1
         elif ch == "r":
             view.cursor = None
         elif ch == "d":
-            view.message = show_diff(t, curses, screen)
+            view.message = show_diff(run, curses, screen)
         elif ch == "o" and t and t["url"].startswith(("http://", "https://")):
             webbrowser.open(t["url"])
-        elif ch == "p" and t and t["mr"].startswith(("http://", "https://")):
-            webbrowser.open(t["mr"])
+        elif ch == "p" and run and run["mr"].startswith(("http://", "https://")):
+            webbrowser.open(run["mr"])
         elif ch == "f":
             repos = ["all"] + sorted({x["repo"] for x in snap["tickets"]})
             view.repo = repos[(repos.index(view.repo) + 1) % len(repos)] if view.repo in repos else "all"

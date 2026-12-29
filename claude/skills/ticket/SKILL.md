@@ -16,7 +16,8 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
 
 - Never merge, never push to the base branch, never force-push, never close the ticket.
 - A PR/MR is always opened as a **draft**.
-- Posting anything to the tracker (questions, the PR link) only after the user says yes to that exact text.
+- Posting anything to the tracker (questions, the PR link) only after the user says yes to that exact text. The yes
+  in step 6 covers the comment shown there and the move to review.
 - Log every stage change and every notable step with `ticket event` (see "Events"). The log is the record the user
   reviews from; a step that is not logged did not happen as far as they can see.
 - Another open ticket may change the same files in its own worktree. `ticket` checks that after every commit,
@@ -27,6 +28,9 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
   be done. When the Bash sandbox blocks one, retrying it outside the sandbox is the user's call: tell them what
   failed and that `ticket sandbox`, run by them in their own terminal, adds what /ticket needs to their Claude Code
   settings (never run it yourself: it asks them), and give them the command for that step only, then go on.
+- A command refused by a permission rule (a `deny`, often set by the user's company) is not a sandbox problem and
+  `ticket sandbox` does not help. Never reach the same result another way (`git -C … push`, an alias, a script, the
+  API): give the user the command to run and go on when they have.
 - If you are stuck (tests you cannot fix, missing access, a contradiction in the ticket): log
   `ticket event <id> stage name=blocked reason="..."`, tell the user what you need, and stop.
 
@@ -156,12 +160,17 @@ continue the user's work).
 
 - Follow the repository's conventions (CLAUDE.md, the code around the change).
 - Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`.
-  Commit with `git -C <worktree> commit -m …` on its own, never after `cd … &&` (see step 6: a chain stays in the
-  sandbox, where a hook running lint-staged or the linter may fail). If a hook still fails only for the sandbox,
+  Commit with plain `git commit -m …` on its own, with the worktree as the working directory (a `cd <worktree>`
+  in a call of its own before it), not `git -C … commit` and never after `cd … &&` (see step 6: only a command that
+  starts with `git commit` leaves the sandbox, where a hook running lint-staged or the linter may fail). If a hook still fails only for the sandbox,
   say so with `ticket sandbox` (see above); never `--no-verify`.
   After each: `ticket event <id> commit sha=<short sha> message="<subject>"`, and tell the user in a line or two
   what changed where: `app/exports/order_csv.rb: prices with a decimal comma, through the locale helper`.
   They follow the work from these lines, without reading the diff.
+- Never commit changeset files (`.changeset/*.md`) or similar files in tool folders that only accompany the change,
+  even when `.gitignore` does not list them and even when the repository's instructions or a hook ask for one. Stage
+  the files you changed by name, never `git add -A` or `git add .`, and check `git diff --cached --name-only` before
+  the commit. If one was created, leave it uncommitted and tell the user; if CI requires it, that is theirs to decide.
 - Make sure the tests run **the worktree's code**, not an installed or linked copy (a config symlinked from
   `~/.config`, a globally installed package, a running dev server from the main checkout). If the test command
   would pick up such a copy, point it at the worktree (an environment variable, a path argument) and say so.
@@ -194,19 +203,23 @@ Log rounds as `ticket event <id> review round=1 findings=<n>`.
 `ticket event <id> stage name=mr`
 
 First one stop for the user: what changed, a line per file (what and why), `git diff --stat origin/<base>...`, the
-tests and the review's outcome, and the worktree path if they want to look at the diff themselves. Ask once:
-push and open the draft PR/MR? On a yes do all of it yourself, below; on changes asked for, make them, commit and
-ask again. Log the question and the answer (`question`, `answer`).
+tests and the review's outcome, the worktree path if they want to look at the diff themselves, and the exact comment
+for the ticket (the PR/MR link, shown as `<link>` until it exists, and one or two sentences on what now works). Ask
+once: push, open the draft PR/MR, post this comment and move the ticket to review? On a yes do all of it, below and
+in step 7, without asking again; on changes asked for, make them, commit and ask again. Log the question and the answer (`question`, `answer`).
 
 Run `ticket overlap <id>`: each line is another open ticket and the files both change. Tell the user (step 7):
 the merge order may matter.
 
-Run the commit, the push and the `gh`/`glab` command each on its own, from the worktree as the working directory (or
-`git -C <worktree> push …`), never chained after `cd … &&`: the sandbox lets a command out only when every part of
+Run the commit, the push and the `gh`/`glab` command each on its own, from the worktree as the working directory,
+never chained after `cd … &&`: the sandbox lets a command out only when every part of
 it is allowed, so a chain stays inside even where the user allowed `git push` and `glab`. The same goes for
 `ticket` itself: run it alone, by its full path.
 
-Push: `git push -u origin <branch>`. If SSH refuses the key (`Permission denied (publickey)`), the key has a
+Push: `git push -u origin <branch>`, in exactly this form. If a permission rule denies it, do not try another form:
+give the user one line, `! git -C <worktree> push -u origin <branch>`, and end your turn; the yes above still
+holds, so once the push is through (`git ls-remote origin <branch>` or their output shows your last commit) do the
+rest without asking again. If SSH refuses the key (`Permission denied (publickey)`), the key has a
 passphrase and is not in the SSH agent, and you cannot type it: ask the user to load it once in their own
 terminal (on macOS `ssh-add --apple-use-keychain <key>`; the dotfiles' `claude/README.md` shows how to keep it
 loaded), then push again yourself. Then open a draft, depending on `git remote get-url origin`:
@@ -230,15 +243,25 @@ locale helper instead of `to_s`.
 
 Log `ticket event <id> mr url=<url>`.
 
+Then, only once the PR/MR exists, each as a command of its own:
+1. `ticket comment <id> <file>`: the comment agreed on above, with the real link in place of `<link>`. If the text
+   has to change in any other way, show it and ask again.
+2. `ticket status <id> review`, without asking: opening the PR/MR moves the ticket to review. If the user agreed to
+   the PR/MR but not to the comment, still do this. If the tracker refuses the status, say so and list what
+   `ticket statuses <id>` allows; do not pick another one yourself.
+
 ## 7. Done
 
 `ticket event <id> stage name=done`
 
 Tell the user, briefly: the PR/MR link, what to look at first in the review, the open points (findings left open, other tickets
 changing the same files, tests that failed before), and the worktree
-path (they can remove it with `git worktree remove <path>` once the PR/MR is merged). Offer to post the link to
-the ticket as a comment (show the text, post only on a yes), and to move the ticket to review with
-`ticket status <id> review` (only on a yes; it changes the ticket for everyone).
+path (they can remove it with `git worktree remove <path>` once the PR/MR is merged).
+
+Changes the user asks for after the PR/MR is open: make them, run the tests, commit, push as in step 6, and update the
+PR/MR description when it no longer fits (`gh pr edit --body-file <file>`, `glab mr update <id> --description …`). A
+new comment on the ticket still needs a yes to its text; once it is posted, run `ticket status <id> review` again
+unless the ticket is in review already or further on (`ticket statuses <id>` marks the current one).
 
 ## Events
 

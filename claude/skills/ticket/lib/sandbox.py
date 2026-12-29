@@ -7,6 +7,8 @@ are kept; the file is backed up first. Commands outside the sandbox still go thr
 
 sandbox.py [--settings <file>]   (default ~/.claude/settings.json)
 
+`git push *` is left out when a permission rule denies git push (e.g. the company's settings): a deny wins anyway.
+
 The answer is read from the terminal (/dev/tty), not from stdin: an agent cannot say yes for the user.
 """
 
@@ -20,6 +22,20 @@ WRITE = ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"]
 SKILL = "~/.claude/skills/ticket"
 COMMANDS = [f"{SKILL}/bin/ticket *", os.path.expanduser(SKILL) + "/bin/ticket *", "git commit *", "git push *", "glab *",
             "gh *"]
+# Settings the company manages, beside the user's own: remote ones are cached next to settings.json
+MANAGED = ["/Library/Application Support/ClaudeCode/managed-settings.json", "/etc/claude-code/managed-settings.json"]
+
+
+def push_denied(path):
+    for name in [path, os.path.join(os.path.dirname(path), "remote-settings.json"), *MANAGED]:
+        try:
+            with open(name, encoding="utf-8") as f:
+                deny = json.load(f).get("permissions", {}).get("deny", [])
+        except (OSError, ValueError, AttributeError):
+            continue
+        if any(rule.startswith("Bash(git push") for rule in deny):
+            return name
+    return None
 
 
 def main():
@@ -37,7 +53,11 @@ def main():
     sandbox = settings.setdefault("sandbox", {})
     fs = sandbox.setdefault("filesystem", {})
     new_write = [p for p in WRITE if p not in fs.get("allowWrite", [])]
-    new_cmds = [c for c in dict.fromkeys(COMMANDS) if c not in sandbox.get("excludedCommands", [])]
+    denied = push_denied(path)
+    if denied:
+        print(f"ticket sandbox: {denied} denies git push, so the agent will give you the push command to run")
+    new_cmds = [c for c in dict.fromkeys(COMMANDS) if c not in sandbox.get("excludedCommands", [])
+                and not (denied and c == "git push *")]
     if not (new_write or new_cmds):
         print(f"ticket sandbox: {path} has all of it already")
         return

@@ -79,7 +79,7 @@ EOF
 
 # The terminal version: one frame as text, then the keys in a pseudo-terminal
 frame="$(python3 "$here/dash/tui.py" --once 150x40 --select shop/1234)"
-for want in 'ticket.dash' '─agent review (1)' '> ○ #1234 review' '!! WARNING #1240 changes the same files: orders.rb' \
+for want in 'ticket.dash' '│ agent review (1)' '> ○ #1234 review' '!! WARNING #1240 changes the same files: orders.rb' \
   '+2   -0   orders.rb  #1240' '→ fixed: 9c1d7aa' 'live ▶ 10/10' ' NORMAL '; do
   printf '%s\n' "$frame" | grep -qF -- "$want" || fail "terminal frame has no '$want':
 $frame"
@@ -98,6 +98,45 @@ text = lambda w, h: "\n".join("".join(t for t, _ in r) for r in tui.frame(snap, 
 t = next(t for t in snap["tickets"] if t["key"] == view.sel)
 t["events"].append({"ts": "2026-01-01T10:00:00Z", "type": "question", "text": "word " * 60 + "THE-END"})
 assert "THE-END" in text(150, 45), text(150, 45)
+view.archived = True
+shown = "\n".join("".join(t for t, _ in r) for r in tui.frame(snap, view, 150, 40, tui.Mine()))
+assert "Old one" in shown, shown
+view.archived = False
+# The ticket screen: the way of the run with the way back and the time blocked, and the stages ahead
+at = lambda m, kind, **more: {"ts": f"2026-01-01T10:{m:02d}:00Z", "type": kind, **more}  # noqa: E731
+run = dict(t, stage="implement", agent="working", events=[
+    at(0, "start"), at(1, "stage", name="implement"), at(2, "test"), at(3, "test"), at(5, "stage", name="blocked", reason="a"),
+    at(6, "stage", name="blocked", reason="b"), at(9, "stage", name="implement")])
+now = tui.epoch("2026-01-01T10:10:00Z")
+assert [(v["name"], v["seconds"]) for v in tui.visits(run, now)] == [("implement", 240), ("blocked", 240), ("implement", 60)]
+path = "\n".join("".join(x for x, _ in row) for row in tui.flow_path(run, snap["stages"], now, 120, 0))
+for want in ("✓ implement ─", "✗ blocked ─", "● implement ≈", "· review ─", "· done", "2 tests"):
+    assert want in path, (want, path)
+# h and l go through its visits: the history scrolls to the heading of the picked one
+class Tk:
+    data, history, errors, loading, target = {}, [], {}, False, ("/x", "1234", "shop", "")
+    status_names = lambda self: []  # noqa: E731
+run["events"] += [at(9, "note", text=f"note {n}") for n in range(60)]
+view.detail = tui.Detail(Tk.target)
+view.detail.ticket = Tk()
+view.agent_of = lambda *a: run
+def top():
+    text(150, 45)
+    return view.detail.shown["right"][0], view.detail.anchors
+assert len(top()[1]) == 3
+view.detail.step_by(-1)
+first, anchors = top()
+assert view.detail.step == 1 and first == anchors[1], (first, anchors)
+view.detail.step_by(-5)
+assert view.detail.step == 0 and top()[0] == anchors[0]
+view.detail.scroll_by(1)
+assert view.detail.step is None and top()[0] == anchors[0] + 1
+view.detail = None
+del view.agent_of
+# Once no agent works or needs you, no flow
+for x in snap["tickets"]:
+    x["stage"], x["agent"] = "done", ""
+assert "flow ·" not in text(150, 50), text(150, 50)
 view.help = True
 for size in ((150, 45), (70, 24)):
     assert "any key closes" in text(*size) and "the web page" in text(*size), text(*size)
@@ -105,7 +144,7 @@ PY
 # The flow above the board: a lane per open ticket (1251 waits for you, 1234's agent works on towards mr), the
 # newest events under it; on a tall terminal all of them, on a short one the newest; none on a small one
 tall="$(python3 "$here/dash/tui.py" --once 160x50 --select shop/1234)"
-for want in '╭─flow · 2 open' 'intake ' ' done ' '·─────────────────?' '#1251 Walidacja NIP                needs you' \
+for want in '╭─flow · 2 active' 'intake ' ' done ' '·─────────────────?' '#1251 Walidacja NIP                needs you' \
   '────────●≈∼~∼≈' '> #1234 Eksport' '#1234  ● finding_answer F1 · fixed'; do
   printf '%s\n' "$tall" | grep -qF -- "$want" || fail "the flow has no '$want':
 $tall"
@@ -130,9 +169,10 @@ def read(seconds):
             except OSError:
                 return
 read(2)
-for key in b"j[[fa?j":
+# d on #1234: its short diff stays in less until q (less quitting by itself would leave that q to the dashboard)
+for key in b"jdq[[fa?j":
     os.write(fd, bytes([key]))
-    read(0.4)
+    read(1 if key in b"dq" else 0.4)
 os.write(fd, b"q")
 read(1)
 _, status = os.waitpid(pid, 0)
