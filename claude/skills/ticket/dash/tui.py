@@ -3,9 +3,9 @@
 drawn with curses in the terminal's own colors, so in WezTerm it has the zenbones palette of Neovim.
 
   ╭ flow ─ a lane per open ticket through the stages, ● the agent at work ≈, ? waits for you; the newest events ╮
-  ┌[0] my tickets ─ assigned to you in the trackers of your repositories ┐
-  ┌[1] needs you┐┌[2] building┐┌[3] agent review┐┌[4] your review┐   tickets by who has the next move
-  ┌[5] ticket #1234 ─ stages, event log (replay) ┐┌[6] review [7] diff [8] tests┐
+  ┌ my tickets ─ assigned to you in the trackers of your repositories, by status ┐
+  ┌ needs you ┐┌ building ┐┌ agent review ┐┌ your review ┐   tickets by who has the next move
+  ┌ ticket #1234 ─ stages, event log (replay) ┐┌ review · diff · tests ┐
    NORMAL │ shop │ #1234 review                                   keys
 
   Enter: ╭ ticket: data, agent, description ╮╭ history ◆ tracker ● agent ╮   one ticket, Esc back
@@ -16,7 +16,7 @@ the agent's steps ●; Tab switches, j/k ctrl-d/u scroll, Enter goes to the agen
 from those allowed), c comment (in $EDITOR, posted after y), A assignee (picked from the project's members), g hand
 it to an agent (a note on what you did, then /ticket in a new WezTerm tab; it continues your branch), x close a run
 (done, logged here; then its worktree removed if it is merged or pushed and clean), u reload my tickets, [ ] step through the log, r live, d the full diff in less, o ticket, p PR/MR, f repository, a merged
-tickets, w the web page, q quit. Status, comment and assignee go to the tracker only after you say y, in the
+tickets, w the web page, ? all the keys, q quit. Status, comment and assignee go to the tracker only after you say y, in the
 background; the footer shows each step (⋯ running, ✓ done, ✗ the tracker's error).
 `--once WxH [--focus mine] [--ticket <id>]` prints one frame as plain text (for tests); --ticket: the ticket screen of
 that ticket of the repository in the current directory.
@@ -327,6 +327,7 @@ class Mine:
     def __init__(self):
         self.items, self.errors, self.untracked = [], [], []
         self.loading, self.fetched = False, None
+        self.asked = 0.0  # when the last fetch started
         self._lock = threading.Lock()
 
     def fetch(self, roots):
@@ -385,8 +386,20 @@ class Mine:
         with self._lock:
             if self.loading:
                 return
-            self.loading = True
+            self.loading, self.asked = True, time.time()
         threading.Thread(target=self.fetch, args=(roots,), daemon=True).start()
+
+
+# The names of statuses differ between trackers: the words of those in work, then review, test, the unknown ones, not
+# started and finished
+STATUS_ORDER = [(0, ("progress", "toku", "realiz", "doing")), (1, ("review",)), (2, ("test", "qa")),
+                (5, ("resolved", "closed", "done", "rozwi", "zamkni")), (4, ("new", "now", "todo", "to do", "open"))]
+
+
+def status_rank(status):
+    """What my tickets are sorted by: the place of the status, then its name, so one status stays together."""
+    name = (status or "").lower()
+    return next((rank for rank, words in STATUS_ORDER if any(w in name for w in words)), 3), name
 
 
 class View:
@@ -403,6 +416,7 @@ class View:
         self.message = ""
         self.detail = None  # the ticket screen (Detail) while it is open
         self.activity = Activity()
+        self.help = False  # ? shows all the keys
         self.phase = None  # the step of the flow's animation (None: from the clock; --once: 0)
 
     def visible(self, snap):
@@ -419,7 +433,9 @@ class View:
         return vs[0] if vs else None
 
     def mine_visible(self, mine):
-        return [m for m in mine.items if self.repo == "all" or m["repo"] == self.repo]
+        """My tickets by status (status_rank), the newest first in each."""
+        ms = [m for m in mine.items if self.repo == "all" or m["repo"] == self.repo]
+        return sorted(ms, key=lambda m: status_rank(m.get("status")))
 
     def mine_selected(self, mine):
         ms = self.mine_visible(mine)
@@ -529,13 +545,13 @@ def side_by_side(*blocks):
     return [sum((block[i] for block in blocks), []) for i in range(len(blocks[0]))]
 
 
-def card(t, now, selected):
+def card(t, now, selected, focused=True):
     st = state(t)
     meta = (t["stage"] == "blocked" and t["blocked_reason"]) \
         or (t["review_rounds"] and f"round {t['review_rounds']} · {len(t['findings'])} findings") \
         or (t["mr"] and "draft " + ("MR" if "merge_requests" in t["mr"] else "PR")) \
         or (t["files"] and f"{len(t['files'])} files") or (t["archived"] and "archived") or t["tracker"]
-    sel = "sel" if selected else None
+    sel = "sel" if selected and focused else None  # j/k move in my tickets: only the > stays
     lines = [
         [("> " if selected else "  ", "hi"), (f"{ICON[st]} #{t['id']} {t['stage']}", STYLE_OF_STATE[st]),
          (f" · {ago(now - (t['updated'] or now))}", "dim")],
@@ -547,7 +563,7 @@ def card(t, now, selected):
 
 
 def stage_bar(t, stages, width):
-    total = sum(t["durations"].values()) or 1
+    total = sum(t["durations"].get(s, 0) for s in stages) or 1  # without the time blocked, which is no stage
     st = state(t)
     reached = [s for s in stages if s in t["durations"] or s == t["stage"]]
     usable = max(0, width - 3 * len(stages))  # every stage gets 2 cells and a space, the rest by its time
@@ -555,7 +571,7 @@ def stage_bar(t, stages, width):
     for s in stages:
         on = s in reached
         n = 2 + (int(t["durations"].get(s, 0) / total * usable) if on else 0)
-        style = "line" if not on else (STYLE_OF_STATE[st] if s == t["stage"] and s != "done" else "dim")
+        style = STYLE_OF_STATE[st] if on and s == t["stage"] and s != "done" else "line"
         bar.append((("█" if on else "░") * n + " ", style))
     legend = "  →  ".join(f"{s} {ago(t['durations'].get(s, 0))}" for s in reached)
     return clip(bar, width), [(legend, "dim")], ago(sum(t["durations"].values()))
@@ -576,12 +592,14 @@ def head_lines(t, stages, width):
         lines.append([("!! WARNING ", "red+bold"),
                       (f"#{o['ticket']} changes the same files: {', '.join(o['files'])}", "fg")])
     bar, legend, total = stage_bar(t, stages, width)
-    lines += [[], [("stages", "dim"), (f"  total {total}", "dim")], bar, legend]
+    blocked = t["durations"].get("blocked", 0)
+    lines += [[], [("stages", "dim"), (f"  total {total}", "dim"),
+                   (f" · blocked {ago(blocked)} of it" if blocked else "", "orange")], bar, legend]
     return lines
 
 
 def side_lines(t):
-    lines = [[("── [6] agent review", "hi")]]
+    lines = [[("── agent review", "hi")]]
     if not t["findings"]:
         lines.append([(f"{t['review_rounds']} rounds · no findings" if t["review_rounds"] else "not reviewed yet",
                        "dim")])
@@ -592,7 +610,7 @@ def side_lines(t):
         lines.append([("    ", None), (f"{f['severity']} · {f['file']}", "dim")])
         lines.append([("    → ", "dim"), (answer, "green" if f["outcome"] == "fixed" else
                                            "orange" if f["outcome"] else "dim")])
-    lines += [[], [("── [7] git diff --stat", "hi"), ("   d: full diff" if t["worktree"] else "", "dim")]]
+    lines += [[], [("── git diff --stat", "hi"), ("   d: full diff" if t["worktree"] else "", "dim")]]
     shared = {f: "#" + o["ticket"] for o in t["overlaps"] for f in o["files"]}
     if not t["files"]:
         lines.append([("no branch yet" if not t["branch"] else
@@ -600,7 +618,7 @@ def side_lines(t):
     for f in t["files"]:
         lines.append([(f"+{f['add']:<4}", "green"), (f"-{f['del']:<4}", "red"), (f["path"], "hi"),
                       (f"  {shared[f['path']]}" if f["path"] in shared else "", "red")])
-    lines += [[], [("── [8] tests", "hi")]]
+    lines += [[], [("── tests", "hi")]]
     if not t["tests"]:
         lines.append([("no test runs logged", "dim")])
     for x in t["tests"]:
@@ -695,13 +713,16 @@ def mine_box(snap, view, mine, width, cap):
     view.mine_sel = sel["key"] if sel else None
     agents = {t["key"]: t for t in snap["tickets"] if not t["archived"]}
     status_w = min(18, max([len(m.get("status") or "") for m in ms] + [6]))
-    lines, scroll_to = [], None
+    lines, scroll_to, previous = [], None, None
     for m in ms:
         on = focused and m is sel
-        if on:
+        if m is sel:
             scroll_to = len(lines)
+        status = m.get("status") or ""
+        first = status.lower() != previous  # the first of its status names the group, the others repeat it dimmed
+        previous = status.lower()
         line = [("> " if on else "  ", "hi"), (f"#{m.get('id', ''):<7}", "blue"),
-                (f"{(m.get('status') or '')[:status_w]:<{status_w}}  ", "orange"), (m.get("title") or "", "hi"),
+                (f"{status[:status_w]:<{status_w}}  ", "hi+bold" if first else "dim"), (m.get("title") or "", "hi"),
                 (f"  {m['label']}", "dim")]
         where = view.work_repo(m, snap)
         agent = agents.get(f"{where[0]}/{m.get('id')}") if where else None
@@ -719,9 +740,13 @@ def mine_box(snap, view, mine, width, cap):
     for error in mine.errors[:2]:
         lines.append([("  ✗ " + error, "red")])
     info = ("loading…" if mine.loading else f"{ago(now - mine.fetched)} ago" if mine.fetched else "")
-    title = [("[0] ", "hi"), ("my tickets", ("blue" if focused else "fg") + "+bold"), (f" ({len(ms)})", "dim"),
+    height = min(cap, len(lines) + 2)
+    room = height - 2
+    start = max(0, (scroll_to or 0) - room + 1)  # as boxed scrolls
+    count = f" ({len(ms)})" if len(ms) <= room else f" {start + 1}–{min(start + room, len(ms))} of {len(ms)}"
+    title = [("my tickets", ("blue" if focused else "fg") + "+bold"), (count, "dim"),
              (f" · {info}" if info else "", "dim")]
-    return boxed(title, lines, width, min(cap, len(lines) + 2), scroll_to)
+    return boxed(title, lines, width, height, scroll_to)
 
 
 def short_time(ts):
@@ -878,8 +903,8 @@ def detail_frame(snap, view, width, height, foot_w=None):
 
     foot = [(" TICKET ", "mode"), (f" {repo} ", "seg"), (f" #{tid} {d.get('status') or ''} ", "bar")]
     keys = view.message or view.activity.recent() or (
-        "s status · A assignee · c comment · g hand to agent · " + ("enter agent's tab · x close run · " if agent and agent.get("pane") else "x close run · " if agent else "")
-        + "tab ticket/history · j/k ctrl-d/u scroll · o browser · r reload · esc back")
+        "? all keys · s status · c comment · " + ("enter agent's tab · " if agent and agent.get("pane") else "g hand to agent · ")
+        + "tab ticket/history · j/k scroll · esc back")
     keys = clip([(f" {keys} ", "bar-dim")], foot_w - length(foot))
     rows = [clip(r, width) for r in rows[:height - 1]] + [[] for _ in range(max(0, height - 1 - len(rows)))]
     rows.append(clip(foot + [(" " * max(0, foot_w - length(foot) - length(keys)), "bar")] + keys, foot_w))
@@ -889,9 +914,33 @@ def detail_frame(snap, view, width, height, foot_w=None):
 def frame(snap, view, width, height, mine=None):
     """The whole screen: rows of (text, style) segments, height rows of at most width columns."""
     rows = board_frame(snap, view, width, height, mine)
-    if view.detail is None:
-        return rows
-    return ticket_window(rows, snap, view, width, height)
+    if view.detail is not None:
+        rows = ticket_window(rows, snap, view, width, height)
+    return help_window(rows, view, width, height) if view.help else rows
+
+
+KEYS_TICKET = [("s", "set the status"), ("c", "write a comment"), ("A", "assign"), ("g", "hand it to an agent"),
+               ("x", "close the agent's run"), None]
+KEYS_BOARD = [("j / k", "move"), ("tab", "my tickets / the board"), ("enter", "open the ticket"), None] + KEYS_TICKET + [
+    ("o", "the ticket in the browser"), ("p", "the PR/MR in the browser"), ("d", "the full diff"),
+    ("[ / ]", "step through the log"), ("r", "the log back to live"), None,
+    ("f", "next repository"), ("a", "merged tickets on / off"), ("u", "reload my tickets"), ("w", "the web page"),
+    ("q", "quit")]
+KEYS_DETAIL = [("tab", "the ticket / its history"), ("j / k", "scroll"), ("^d / ^u", "scroll by half a page"),
+               ("G", "to the end"), None] + KEYS_TICKET + [
+    ("enter", "the agent's tab"), ("o", "the ticket in the browser"), ("p", "the PR/MR in the browser"),
+    ("d", "the full diff"), ("r", "reload"), ("esc", "back")]
+
+
+def help_window(rows, view, width, height):
+    """All the keys of the current screen (?), over it; without the empty lines when the terminal is low."""
+    keys = KEYS_BOARD if view.detail is None else KEYS_DETAIL
+    if len(keys) + 2 > height - 1:
+        keys = [k for k in keys if k]
+    lines = [[(f" {k[0]:<9}", "blue+bold"), (k[1], "fg")] if k else [] for k in keys]
+    box_w, box_h = min(width, 46), min(height - 1, len(lines) + 2)
+    block = boxed([(" keys ", "bold"), ("· any key closes ", "dim")], lines, box_w, box_h, corners="╭╮╰╯")
+    return overlay(rows, block, (height - 1 - box_h) // 2, (width - box_w) // 2)
 
 
 TITLE_BAR = {None: "sel", "bold": "hi+sel+bold", "hi": "hi+sel", "dim": "dim+sel"}
@@ -925,9 +974,11 @@ def board_frame(snap, view, width, height, mine=None):
     pairs = sorted({"↔".join("#" + x for x in sorted((t["id"], o["ticket"]))) for t in open_ts for o in t["overlaps"]})
     head = [("░▒▓ ticket.dash ▓▒░", "bold"), ("   ", None)]
     head += [(f"● {need} need you  ", "orange")] if need else []
+    yours = sum(t["column"] == "yours" for t in open_ts)
+    head += [(f"✓ {yours} for your review  ", "green")] if yours else []
     head += [(f"○ {work} working  ", "blue")] if work else []
     head += [(f"⚠ {p}  ", "red") for p in pairs]
-    if not (need or work or pairs):
+    if not (need or work):
         head.append(("no agent at work", "dim"))
     right = [(f"repo: {view.repo}" + ("  +archived" if view.archived else "") + "   ", "dim"),
              (time.strftime("%H:%M", time.localtime(now)), "hi")]
@@ -947,17 +998,17 @@ def board_frame(snap, view, width, height, mine=None):
     body_h = height - len(rows) - 1  # the footer
     board_cap = max(6, int(body_h * (0.5 if per_row == 4 else 0.55)) // (4 // per_row))
     groups = []
-    for i, (key, title, style) in enumerate(COLUMNS):
+    for key, title, style in COLUMNS:
         cards, scroll_to = [], None
         for t in tickets:
             if ("yours" if t["archived"] else t["column"]) != key:
                 continue
             if t["key"] == view.sel:
                 scroll_to = len(cards) + 2
-            cards += card(t, now, t["key"] == view.sel)
+            cards += card(t, now, t["key"] == view.sel, view.focus == "board")
         if not cards:
             cards = [[(" -- empty --", "dim")]]
-        groups.append(([(f"[{i + 1}] ", "hi"), (title, STYLE_OF_STATE[style] + "+bold"),
+        groups.append(([(title, STYLE_OF_STATE[style] + "+bold"),
                         (f" ({sum(1 for t in tickets if ('yours' if t['archived'] else t['column']) == key)})", "dim")],
                        cards, scroll_to))
     box_h = min(board_cap, max(len(g[1]) for g in groups) + 2)
@@ -971,7 +1022,7 @@ def board_frame(snap, view, width, height, mine=None):
     detail_h = height - len(rows) - 1
     if detail_h >= 4:
         if not sel:
-            rows += boxed([("[5] ticket", "hi")], [[("No tickets yet. In a repository: ", "dim"),
+            rows += boxed([("ticket", "hi")], [[("No tickets yet. In a repository: ", "dim"),
                                                     ("/ticket 123", "hi"), (" in Claude Code.", "dim")]],
                           width, detail_h)
         else:
@@ -983,18 +1034,26 @@ def board_frame(snap, view, width, height, mine=None):
             left = head_lines(sel, snap["stages"], left_w - 4)
             left += [[], [("── event log", "hi"),
                           (f"   {'live' if view.cursor is None else 'REPLAY'} ▶ {cursor + 1}/{len(events)}", "dim")]]
-            log_start = len(left)
+            log_start = shown = len(left)
             for i, e in enumerate(events):
                 future = i > cursor
-                left.append([(hhmm(e.get("ts")) + " ", "dim"),
-                             (f"{e.get('type', ''):<15}", "dim" if future else STYLE_OF_TYPE.get(e.get("type"), "dim")),
-                             (event_text(e), "dim" if future else "fg")])
+                step = e.get("type") == "stage" and not e.get("reason")  # a mere step: quieter than the rest
+                texts = [event_text(e)]
+                if e.get("type") in ("question", "answer") or e.get("reason"):  # to be read whole
+                    texts = ["".join(text for text, _ in line) for line in wrapped(event_text(e), left_w - 3 - 21)]
+                for n, text in enumerate(texts):
+                    lead = [(hhmm(e.get("ts")) + " ", "dim"),
+                            (f"{e.get('type', ''):<15}",
+                             "dim" if future or step else STYLE_OF_TYPE.get(e.get("type"), "dim"))]
+                    left.append((lead if n == 0 else [(" " * 21, None)]) + [(text, "dim" if future or step else "fg")])
+                if i == cursor:
+                    shown = len(left) - 1
             if not wide:
                 left += [[]] + side_lines(sel)  # under the log, so the ticket's head stays in view
-            title = [(f"[5] ticket #{sel['id']}", "hi")]
-            left_box = boxed(title, left, left_w, detail_h, scroll_to=log_start + cursor, pinned=log_start)
+            title = [(f"ticket #{sel['id']}", "hi")]
+            left_box = boxed(title, left, left_w, detail_h, scroll_to=shown, pinned=log_start)
             if wide:
-                right_box = boxed([("[6-8] review · diff · tests", "hi")], side_lines(sel), width - left_w, detail_h)
+                right_box = boxed([("review · diff · tests", "hi")], side_lines(sel), width - left_w, detail_h)
                 rows += side_by_side(left_box, right_box)
             else:
                 rows += left_box
@@ -1007,12 +1066,12 @@ def board_frame(snap, view, width, height, mine=None):
         foot = [(" TICKETS ", "mode"), (f" {where[0] if where else m['label'] if m else '-'} ", "seg"),
                 (f" #{m['id']} {m.get('status', '')} " if m else "", "bar")]
         keys = view.message or view.activity.recent() or \
-            "j/k move · enter open · s status · c comment · A assignee · g hand to agent · x close run · o browser · u reload · tab board · q quit"
+            "? all keys · j/k move · enter open · s status · g hand to agent · tab board · q quit"
     else:
         foot = [(f" {mode} ", "mode"), (f" {sel['repo'] if sel else '-'} ", "seg"),
                 (f" #{sel['id']} {sel['stage']} " if sel else "", "bar")]
-        keys = view.message or view.activity.recent() or ("j/k move · enter open · s status · c comment · A assignee · x close run · [ ] replay · r live · d diff · o ticket · p pr · "
-                                "f repo · a archived · w web · tab my tickets · q quit")
+        keys = view.message or view.activity.recent() or \
+            "? all keys · j/k move · enter open · p pr · d diff · s status · tab my tickets · q quit"
     keys = clip([(f" {keys} ", "bar-dim")], width - length(foot))
     rows = rows[:height - 1] + [[] for _ in range(max(0, height - 1 - len(rows)))]
     rows.append(foot + [(" " * max(0, width - length(foot) - length(keys)), "bar")] + keys)
@@ -1428,6 +1487,12 @@ def all_roots(snap):
     return roots
 
 
+def tracker_changed(snap):
+    """When a run last changed its ticket in the tracker (the end of that second: the log has whole seconds)."""
+    return max((epoch(e.get("ts")) + 1 for t in snap["tickets"] for e in t["events"] if e.get("type") in MIRRORED),
+               default=0)
+
+
 def ui(screen, args):
     import curses
     curses.curs_set(0)
@@ -1469,6 +1534,8 @@ def ui(screen, args):
             snap, fetched = snapshot(), time.monotonic()
         if not mine.loading and (mine.fetched is None or time.time() - mine.fetched >= MINE_REFRESH):
             mine.refresh(all_roots(snap))
+        elif not mine.loading and tracker_changed(snap) >= mine.asked:  # an agent set a status: do not show the old one
+            mine.refresh(all_roots(snap))
         dt = view.detail
         if dt is not None and dt.item:  # an agent started on it (g): its repository from now on
             where = view.work_repo(dt.item, snap)
@@ -1481,6 +1548,9 @@ def ui(screen, args):
             continue
         ch, key = (wk, ord(wk) if len(wk) == 1 else -1) if isinstance(wk, str) else ("", wk)
         view.message = ""
+        if view.help or ch == "?":  # ? shows the keys, any key closes them
+            view.help = not view.help
+            continue
         enter = ch in ("\n", "\r") or key == curses.KEY_ENTER
 
         dt = view.detail

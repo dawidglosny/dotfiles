@@ -111,7 +111,9 @@ Ask first whether your company allows sending its code and tickets to Claude.
 
 ### Pushing over SSH
 
-The agent pushes and opens the MR itself, but it cannot type a key's passphrase. On macOS keep the key in the
+The agent pushes and opens the MR itself, then posts the comment you agreed to and moves the ticket to review. If your
+company's settings deny `git push` to Claude (`permissions.deny`), it gives you that one command (`! git -C … push`)
+and does the rest after it. It cannot type a key's passphrase. On macOS keep the key in the
 SSH agent with the passphrase in the Keychain, so no push asks for it again (yours and the agent's). Once:
 
 ```bash
@@ -155,7 +157,7 @@ new Claude Code session.
 
 `glab` and `gh` also need to be out of the sandbox for TLS: inside it they fail with `x509: OSStatus -26276`.
 A command leaves the sandbox only when every part of it matches, so `cd x && git commit` stays inside; the skill
-runs them on their own (`git -C <worktree> commit …`). Settings your company manages can
+runs them on their own, from the worktree. `git push *` is left out when a permission rule denies it: a deny wins. Settings your company manages can
 override these; `/sandbox` in Claude Code shows what applies. Without them the agent gives you the command of each
 blocked step to run yourself (`! <command>` in its prompt).
 
@@ -207,8 +209,8 @@ The tickets of all repositories, in the terminal's colors (zenbones in WezTerm):
   question). Those that need you come first; on a short terminal two lanes and one event, on a small one none;
 - **my tickets**: the open tickets assigned to you in the trackers of your repositories (those in `projects_dirs`
   and `repos[…].path`, those `/ticket` or `ticket mine` ran in, the one the dashboard started in), with the agent's
-  stage next to those it works on. One question per tracker: all your GitHub issues in one search, one call per
-  Redmine. In the background every 3 minutes (`u`: now). Repositories without a tracker are named in orange;
+  stage next to those it works on, by status: in work, review, test, not started, finished. One question per tracker: all your GitHub issues in one search, one call per
+  Redmine. In the background every 3 minutes (`u`: now), and at once when an agent changed a ticket in the tracker. Repositories without a tracker are named in orange;
 - a board by who has the next move: **needs you** (questions, blocked, or Claude waiting for a permission),
   **building**, **agent review**, **your review** (a draft PR/MR is open);
 - the selected ticket: time per stage, the event log, the reviewer's findings and their answers, `git diff --stat`
@@ -238,7 +240,7 @@ It is marked done and closed from the dashboard (the tracker is not touched; `a`
 again), and its worktree is removed after a second `y`, only when that loses nothing: no uncommitted changes, and
 its commits in `origin/<base>` or pushed. On the board `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
 `less`, `o` opens the ticket and `p` the PR/MR in the browser, `f` the next repository, `a` shows merged tickets
-(done, worktree removed), `w` the web version, `q` quits. It refreshes itself every 2 seconds.
+(done, worktree removed), `w` the web version, `?` lists all the keys, `q` quits. It refreshes itself every 2 seconds.
 
 The web version, `ticket dash --web`, shows the same in the browser (a slider for the replay, clickable links).
 Its `dash/server.py` (Python 3, standard library) only reads: the logs, the WezTerm pane states and `git diff` of the

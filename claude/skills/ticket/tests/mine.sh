@@ -185,7 +185,7 @@ for want in '#1234 · shop' 'Dodać "eksport" zamówień do CSV' 'status   Do te
   'assignee Anna Nowak' 'A → change' 'author   Anna Nowak' 'labels   Feature · Normal' 'Klient chce eksport.' \
   'Kolumny: id, data, kwota.' '+ attachment mockup.png' '── agent' 'no agent on it · g hands it to one' \
   'history  ◆ tracker  ● agent' '◆ Anna Nowak commented' 'Separator: średnik' '◆ status: New → W toku  Jan Kowalski' \
-  '◆ assignee: Anna Nowak → Jan Kowalski' ' TICKET ' 's status · A assignee · c comment · g hand to agent'; do
+  '◆ assignee: Anna Nowak → Jan Kowalski' ' TICKET ' 's status · c comment · g hand to agent'; do
   printf '%s\n' "$screen" | grep -qF -- "$want" || fail "the ticket screen has no '$want':
 $screen"
 done
@@ -239,7 +239,7 @@ printf '%s\n' "$screen" | grep -qF '● status' && fail "a status change shows t
 cd "$tmp"
 frame="$(python3 "$here/dash/tui.py" --once 140x30 --focus mine)"
 [ "$(grep -c '^search issues' "$GH_LOG")" = 1 ] && ! grep -q '^issue list' "$GH_LOG" || fail "GitHub asked more than once: $(cat "$GH_LOG")"
-for want in '[0] my tickets (4)' '#5      test' 'Dark "mode"  site' 'Elsewhere  other' 'Błąd logowania  Shop' \
+for want in '─my tickets (4)' '#5      test' 'Dark "mode"  site' 'Elsewhere  other' 'Błąd logowania  Shop' \
   '· agent: implement' \
   ' TICKETS '; do
   printf '%s\n' "$frame" | grep -qF -- "$want" || fail "dashboard has no '$want':
@@ -261,12 +261,19 @@ assert tui.View.work_repo(by["1260"], snap) is None, "#1260 has no agent: only t
 assert tui.View.work_repo(by["1234"], snap)[0] == "shop", "#1234: the repository its agent works in"
 assert "repos" not in by["5"] and tui.View.work_repo(by["5"], snap)[0] == "site", by["5"]
 assert tui.project_key(by["1260"]).endswith("127.0.0.1:8766|Shop"), tui.project_key(by["1260"])
+mine.items = [dict(by["1260"], key=str(n), status=s) for n, s in enumerate(["New", "Review", "In progress", "Review"])]
 view = tui.View()
+assert [m["key"] for m in view.mine_visible(mine)] == ["2", "1", "3", "0"], "my tickets by status"
+box = lambda: "".join(t for t, _ in tui.mine_box(snap, view, mine, 100, 4)[0])  # noqa: E731
+assert "1–2 of 4" in box(), box()
+view.mine_sel = "0"
+assert "3–4 of 4" in box(), box()
+mine.items = list(by.values())
 view.focus, view.mine_sel = "mine", by["1260"]["key"]
 foot = "".join(t for t, _ in tui.frame(snap, view, 140, 30, mine)[-1])
 assert " Shop " in foot and " shop " not in foot and " work " not in foot, foot
 PY
-# In a pseudo-terminal: Tab to my tickets, s, "test", Enter, y, Enter sets the status in Redmine
+# In a pseudo-terminal: Tab to my tickets, j j to #1234 (New: after the ones in work and in test), s, "test", Enter, y, Enter sets the status in Redmine
 # then c writes a comment in $EDITOR (here a script) and y posts it
 cd "$tmp/shop"
 EDITOR="sh -c 'printf \"Gotowe do testu\" > \"\$1\"' editor" TERM=xterm-256color python3 - "$here/dash/tui.py" <<'PY' || fail "status from the dashboard (see above)"
@@ -286,7 +293,7 @@ def read(seconds):
             except OSError:
                 return
 read(3)
-for keys in (b"\t", b"s", "test".encode(), b"\r", b"y", b"\r"):
+for keys in (b"\t", b"j", b"j", b"s", "test".encode(), b"\r", b"y", b"\r"):
     os.write(fd, keys)
     read(0.5)
 read(1.5)
@@ -324,7 +331,7 @@ def read(seconds):
             except OSError:
                 return
 read(3)
-for keys, wait in ((b"\t", 0.5), (b"\r", 2), (b"A", 2), (b"front", 0.5), (b"\r", 0.5), (b"y", 0.3), (b"\r", 2),
+for keys, wait in ((b"\t", 0.5), (b"j", 0.5), (b"j", 0.5), (b"\r", 2), (b"A", 2), (b"front", 0.5), (b"\r", 0.5), (b"y", 0.3), (b"\r", 2),
                    (b"g", 0.5), ("Testy zostały".encode(), 0.3), (b"\r", 1), (b"\x1b", 0.5), (b"q", 1)):
     os.write(fd, keys)
     read(wait)
@@ -374,6 +381,15 @@ assert s["sandbox"]["excludedCommands"] == ["docker *", "~/.claude/skills/ticket
 assert s["sandbox"]["filesystem"]["allowWrite"] == ["~/.local/state/claude-ticket", "~/.cache/wezterm-claude"], s
 assert [f for f in os.listdir(os.path.dirname(path)) if f.startswith("settings.json.bak-")], "no backup"
 assert "has all of it already" in run("y")
+# the company's settings deny git push: no exception for it, and it says so
+managed = os.path.join(os.path.dirname(path), "remote-settings.json")
+json.dump({"permissions": {"deny": ["Bash(git push:*)"]}}, open(managed, "w"))
+json.dump({}, open(path, "w"))
+said = run("y")
+assert "denies git push" in said, said
+cmds = json.load(open(path))["sandbox"]["excludedCommands"]
+assert "git push *" not in cmds and "git commit *" in cmds, cmds
+os.remove(managed)
 os.remove(path)
 p = subprocess.run(["sh", ticket, "sandbox", "--settings", path], capture_output=True, text=True,
                    start_new_session=True, stdin=subprocess.DEVNULL)

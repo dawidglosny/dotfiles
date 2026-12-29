@@ -79,13 +79,29 @@ EOF
 
 # The terminal version: one frame as text, then the keys in a pseudo-terminal
 frame="$(python3 "$here/dash/tui.py" --once 150x40 --select shop/1234)"
-for want in 'ticket.dash' '[3] agent review (1)' '> ○ #1234 review' '!! WARNING #1240 changes the same files: orders.rb' \
+for want in 'ticket.dash' '─agent review (1)' '> ○ #1234 review' '!! WARNING #1240 changes the same files: orders.rb' \
   '+2   -0   orders.rb  #1240' '→ fixed: 9c1d7aa' 'live ▶ 10/10' ' NORMAL '; do
   printf '%s\n' "$frame" | grep -qF -- "$want" || fail "terminal frame has no '$want':
 $frame"
 done
 [ "$(printf '%s\n' "$frame" | wc -l | tr -d ' ')" = 40 ] || fail "terminal frame is not 40 rows"
 python3 "$here/dash/tui.py" --once 70x14 > /dev/null || fail "terminal frame on a small terminal"
+# ? lists all the keys over the screen, also on a small terminal; a long question in the log is wrapped, not cut
+python3 - "$here/dash" <<'PY' || fail "the keys, a long question (see above)"
+import sys
+sys.path.insert(0, sys.argv[1])
+sys.argv = sys.argv[:1]
+import tui
+snap, view = tui.snapshot(), tui.View()
+view.sel = "shop/1234"
+text = lambda w, h: "\n".join("".join(t for t, _ in r) for r in tui.frame(snap, view, w, h))  # noqa: E731
+t = next(t for t in snap["tickets"] if t["key"] == view.sel)
+t["events"].append({"ts": "2026-01-01T10:00:00Z", "type": "question", "text": "word " * 60 + "THE-END"})
+assert "THE-END" in text(150, 45), text(150, 45)
+view.help = True
+for size in ((150, 45), (70, 24)):
+    assert "any key closes" in text(*size) and "the web page" in text(*size), text(*size)
+PY
 # The flow above the board: a lane per open ticket (1251 waits for you, 1234's agent works on towards mr), the
 # newest events under it; on a tall terminal all of them, on a short one the newest; none on a small one
 tall="$(python3 "$here/dash/tui.py" --once 160x50 --select shop/1234)"
@@ -114,7 +130,7 @@ def read(seconds):
             except OSError:
                 return
 read(2)
-for key in b"j[[fa":
+for key in b"j[[fa?j":
     os.write(fd, bytes([key]))
     read(0.4)
 os.write(fd, b"q")
