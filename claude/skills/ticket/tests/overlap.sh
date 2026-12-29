@@ -36,6 +36,23 @@ out="$(commit 15 orders.ts readme.md)"
 [ "$(printf '%s\n' "$out" | grep -c WARNING)" = 1 ] || fail "one warning for ticket 15, got: $out"
 printf '%s' "$out" | grep -q 'ticket 15 and ticket 12 change the same files: orders.ts, readme.md' || fail "warning text: $out"
 out="$(WEZTERM_PANE=15 "$ticket" event 15 stage name=review)"; [ -z "$out" ] || fail "warned twice: $out"
+got="$("$ticket" overlap 12)"
+[ "$got" = "$(printf '15\torders.ts, readme.md\tconflicts: orders.ts, readme.md')" ] || fail "overlap with conflicts: $got"
+got="$("$ticket" touching 12 ./cart.ts orders.ts other.ts)"
+[ "$got" = "$(printf '15\tcart.ts, orders.ts\tbase=main')" ] || fail "touching: $got"
+[ -z "$("$ticket" touching 15 other.ts)" ] || fail "touching a file nobody changes"
+
+# Run from another repository with another tracker, a write for a ticket started in shop is refused (no gh call)
+mkdir -p "$tmp/bin"; printf '#!/bin/sh\necho called >> "%s/gh.log"; exit 1\n' "$tmp" > "$tmp/bin/gh"; chmod +x "$tmp/bin/gh"
+git init -q -b main "$tmp/other"
+git -C "$tmp/other" remote add origin https://github.com/example/other.git
+for args in "status 12 review" "comment 12 $tmp/shop/readme.md" "statuses 12"; do
+  out="$(cd "$tmp/other" && PATH="$tmp/bin:$PATH" "$ticket" $args 2>&1)" && fail "ticket $args from another repository: $out"
+  printf '%s' "$out" | grep -q "ticket 12 was started in .*/shop with tracker test-fake" || fail "message for $args: $out"
+done
+out="$(cd "$tmp/other" && "$ticket" event 12 note text=x 2>&1)" && fail "event from another repository"
+printf '%s' "$out" | grep -q "ticket 12 was started in .*/shop, not in" || fail "event message: $out"
+[ ! -f "$tmp/gh.log" ] || fail "gh was called"
 
 pane="$HOME/.cache/wezterm-claude"
 [ "$(cat "$pane/12.ticket")" = "$(printf '12\timplement\t#15: orders.ts, readme.md')" ] || fail "pane 12: $(cat "$pane/12.ticket")"
@@ -59,4 +76,12 @@ got="$("$ticket" base 1234)"
 printf '#!/bin/sh\nprintf "{\\"id\\":\\"%%s\\",\\"title\\":\\"t\\",\\"url\\":\\"u\\"}" "$2"\n' > "$fake"
 "$ticket" start test-fake 1252 >/dev/null
 [ -z "$("$ticket" base 1252)" ] || fail "base without related tickets"
+# ticket past: what earlier runs decided, from before the last start
+"$ticket" event 1252 plan text="round one" >/dev/null
+"$ticket" event 1252 test command=t result=pass summary=s >/dev/null
+"$ticket" start test-fake 1252 >/dev/null
+"$ticket" event 1252 plan text="round two" >/dev/null
+got="$("$ticket" past 1252)"
+printf '%s' "$got" | grep -q '"text":"round one"' || fail "past: $got"
+printf '%s' "$got" | grep -q 'round two\|"type":"test"\|"type":"start"' && fail "past shows too much: $got"
 echo "ticket overlaps: ok"

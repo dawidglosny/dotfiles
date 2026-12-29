@@ -35,6 +35,17 @@ branches of all open tickets of the repository (those whose worktree still exist
 - both tickets log an `overlap` event;
 - in WezTerm the tabs show `⚠`, the bar `⚠ #12↔#15`, and a notification names the files.
 
+Before the first commit the plan already names them: `ticket touching <id> <files>` lists the open tickets whose
+branches change the files the plan is about, with their base, so two fixes for one feature branch know of each
+other from the start. Before the MR, `ticket overlap <id>` also says whether the two branches would conflict.
+
+### When a ticket comes back
+
+`/ticket 123` again, in a new session or the same one, carries on where the last run left off: `ticket past <id>`
+gives it the earlier plan, answers and branch, so it does not ask the same questions again. With the earlier MR still
+open it pushes to it instead of opening a second one; with that MR merged it starts `<branch>-2` from the base in the
+same worktree. On a branch you started yourself it keeps committing to that branch, so its MR and test environment stay.
+
 The tab of a `/ticket` session shows `#12 review` (the ticket and its stage) instead of the title, with the usual
 colors: blue working, orange waiting for you, green finished.
 

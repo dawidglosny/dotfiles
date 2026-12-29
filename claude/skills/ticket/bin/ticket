@@ -28,10 +28,15 @@
 #   ticket base <id>                       branches on origin of the tickets this one hangs on (its parent, related or
 #                                          mentioned tickets), one a line: <branch> TAB <relation> #<other id>; a
 #                                          fix for a feature that lives on its parent's branch goes there, not to main
+#   ticket touching <id> <file>…           other open tickets whose branches change these files already: <other id>
+#                                          TAB <files> TAB base=<their base>; for the plan, before the first commit
+#   ticket past <id>                       what earlier runs on the ticket decided (plan, answers, notes, branch, MR…):
+#                                          their events.jsonl lines from before the last start
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
-#   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets
+#   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets; with an id:
+#                                          <other id> TAB <files> [TAB conflicts: <files>] when the two would not merge
 #   ticket sandbox                         add what /ticket needs to Claude Code's sandbox settings, after y in
 #                                          the terminal (the state directory, ticket, git push, gh, glab)
 #   ticket dash [--web [--port N]]         the dashboard of all tickets, in the terminal (dash/tui.py) or the browser
@@ -219,24 +224,29 @@ write_pane() {
 
 # Compares the branches of all open tickets of the repository, updates their overlap files and panes, logs overlaps
 # that are new on both tickets, and prints those of ticket $1 (the one the agent is working on)
-refresh_overlaps() {
-  current="${1:-}"
-  root="$state_root/$(repo_name)"
-  [ -d "$root" ] || return 0
-  changes="$root/.changes.$$" # in the state directory, not mktemp: a sandbox may allow only this directory
-  : > "$changes"
-  for d in "$root"/*/; do
+# Writes "<id> TAB <file>" lines to $1: the files each open ticket of the repository changes on its branch. Open = it
+# has a branch and its worktree still exists (it is removed after the merge).
+open_changes() {
+  : > "$1"
+  for d in "$state_root/$(repo_name)"/*/; do
     d="${d%/}"
     [ -f "$d/events.jsonl" ] || continue
     branch="$(last_field "$d" branch name)"
     path="$(last_field "$d" branch path)"
     base="$(last_field "$d" branch base)"
-    # Open = it has a branch and its worktree still exists (it is removed after the merge)
     [ -n "$branch" ] && [ -d "$path" ] && git rev-parse -q --verify "refs/heads/$branch" >/dev/null || continue
     ref="${base:-main}"
     git rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null && ref="origin/$ref"
-    git diff --name-only "$ref...$branch" 2>/dev/null | sed "s|^|$(basename "$d")$TAB|" >> "$changes" || true
+    git diff --name-only "$ref...$branch" 2>/dev/null | sed "s|^|$(basename "$d")$TAB|" >> "$1" || true
   done
+}
+
+refresh_overlaps() {
+  current="${1:-}"
+  root="$state_root/$(repo_name)"
+  [ -d "$root" ] || return 0
+  changes="$root/.changes.$$" # in the state directory, not mktemp: a sandbox may allow only this directory
+  open_changes "$changes"
   # "<id> TAB <file>" lines -> "<id> TAB <other id> TAB <file, file>" for every pair sharing files
   pairs="$(awk -F '\t' '
     { owners[$2] = owners[$2] SUBSEP $1; ids[$1] = 1 }
@@ -296,6 +306,33 @@ log_event() {
   printf '%s}\n' "$line" >> "$dir/events.jsonl"
 }
 
+# The other repositories (their main checkout) where ticket $1 was started, one a line
+started_elsewhere() {
+  here_repo="$(repo_name)"
+  for f in "$state_root"/*/"$1"/events.jsonl; do
+    [ -f "$f" ] || continue
+    r="$(dirname "$(dirname "$f")")"
+    [ "$(basename "$r")" = "$here_repo" ] && continue
+    cat "$r/root" 2>/dev/null || basename "$r"
+  done
+}
+
+# The tracker of ticket $1: the one it was started with, else this repository's. Refuses when the ticket was
+# started in another repository with another tracker: run from the wrong directory, a comment or a status would go
+# to a different tracker (an issue with the same number there).
+ticket_tracker() {
+  tdir="$(ticket_dir "$1")"
+  if [ -f "$tdir/tracker" ]; then cat "$tdir/tracker"; return; fi
+  t="$(repo_tracker)"
+  for f in "$state_root"/*/"$1"/tracker; do
+    [ -f "$f" ] || continue
+    [ "$(cat "$f")" = "$t" ] && continue
+    r="$(dirname "$(dirname "$f")")"
+    die "ticket $1 was started in $(cat "$r/root" 2>/dev/null || basename "$r") with tracker $(cat "$f"), but this is $(repo_root) ($t): run ticket from that repository or its worktree"
+  done
+  printf '%s' "$t"
+}
+
 adapter() {
   script="$here/trackers/$1.sh"
   [ -f "$script" ] || die "no tracker adapter '$1' (available: $(ls "$here/trackers" | sed 's/\.sh$//' | tr '\n' ' '))"
@@ -329,7 +366,11 @@ case "$cmd" in
     id="$1" type="$2"
     shift 2
     dir="$(ticket_dir "$id")"
-    [ -d "$dir" ] || die "ticket $id was not started (ticket start <tracker> $id)"
+    if [ ! -d "$dir" ]; then
+      elsewhere="$(started_elsewhere "$id" | paste -sd, - | sed 's/,/, /g')"
+      [ -z "$elsewhere" ] || die "ticket $id was started in $elsewhere, not in $(repo_root): run ticket from there (or its worktree)"
+      die "ticket $id was not started (ticket start <tracker> $id)"
+    fi
     log_event "$dir" "$id" "$type" "$@"
     if [ "$type" = stage ]; then
       for pair in "$@"; do
@@ -342,19 +383,55 @@ case "$cmd" in
   overlap)
     refresh_overlaps >/dev/null
     if [ $# -eq 1 ]; then
-      cat "$(ticket_dir "$1")/overlap" 2>/dev/null || true
+      mine="$(last_field "$(ticket_dir "$1")" branch name)"
+      { cat "$(ticket_dir "$1")/overlap" 2>/dev/null || true; } | while IFS="$TAB" read -r other files; do
+        theirs="$(last_field "$(ticket_dir "$other")" branch name)"
+        # Would the two branches merge cleanly? (git merge-tree --write-tree: git 2.38 or later)
+        conflicts="$(git merge-tree --write-tree --name-only --no-messages "$mine" "$theirs" 2>/dev/null | sed 1d | paste -sd, - | sed 's/,/, /g' || true)"
+        if [ -n "$conflicts" ]; then
+          printf '%s\t%s\tconflicts: %s\n' "$other" "$files" "$conflicts"
+        else
+          printf '%s\t%s\n' "$other" "$files"
+        fi
+      done
     else
       for f in "$state_root/$(repo_name)"/*/overlap; do
         [ -f "$f" ] && sed "s|^|$(basename "$(dirname "$f")") <-> |" "$f"
       done
     fi
     ;;
+  touching)
+    # Before the first commit: which other open tickets already change the files this one is going to change
+    [ $# -ge 2 ] || die "usage: ticket touching <id> <file>..."
+    id="$1"
+    shift
+    root="$state_root/$(repo_name)"
+    [ -d "$root" ] || exit 0
+    changes="$root/.changes.$$"
+    open_changes "$changes"
+    for f in "$@"; do
+      awk -F '\t' -v f="${f#./}" -v me="$id" '$1 != me && $2 == f' "$changes"
+    done | sort -u | awk -F '\t' '{ files[$1] = files[$1] (files[$1] == "" ? "" : ", ") $2 } END { for (o in files) print o "\t" files[o] }' \
+      | sort | while IFS="$TAB" read -r other files; do
+          printf '%s\t%s\tbase=%s\n' "$other" "$files" "$(last_field "$root/$other" branch base)"
+        done
+    rm -f "$changes"
+    ;;
+  past)
+    # What earlier runs on the ticket decided: their plan, answers, notes, branch, MR, comments and statuses, from
+    # the log before the last start
+    [ $# -eq 1 ] || die "usage: ticket past <id>"
+    log="$(ticket_dir "$1")/events.jsonl"
+    [ -f "$log" ] || exit 0
+    awk '{ line[NR] = $0 } /"type":"start"/ { last = NR }
+      END { for (i = 1; i < last; i++) if (line[i] ~ /"type":"(plan|question|answer|note|handoff|branch|mr|comment|status|finding_answer)"/ || line[i] ~ /"name":"blocked"/) print line[i] }' "$log"
+    ;;
   comment)
     [ $# -eq 2 ] || die "usage: ticket comment <id> <file>"
     [ -f "$2" ] || die "no such file: $2"
     load_config
     dir="$(ticket_dir "$1")"
-    if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
+    tracker="$(ticket_tracker "$1")"
     run_adapter "$tracker" comment "$1" "$2"
     if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" comment file="$2"; fi
     printf 'ticket: comment posted to #%s\n' "$1"
@@ -383,7 +460,7 @@ case "$cmd" in
     case "$2" in *'"'* | *'\'*) die "invalid status: $2" ;; esac
     load_config
     dir="$(ticket_dir "$1")"
-    if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
+    tracker="$(ticket_tracker "$1")"
     target="$(config_string "$2" statuses)"
     [ -n "$target" ] || target="$(printf '%s' "$2" | sed 's/_/ /g')"
     # The labels that mean a status on GitHub, so setting one takes the others off
@@ -398,7 +475,7 @@ case "$cmd" in
     case "$1${2:-}" in *'"'* | *'\'*) die "invalid argument" ;; esac
     load_config
     dir="$(ticket_dir "$1")"
-    if [ -f "$dir/tracker" ]; then tracker="$(cat "$dir/tracker")"; else tracker="$(repo_tracker)"; fi
+    tracker="$(ticket_tracker "$1")"
     case "$cmd" in
       view) run_adapter "$tracker" get "$1" ;;
       assignees | history) run_adapter "$tracker" "$cmd" "$1" ;;
@@ -533,7 +610,7 @@ for r in json.load(open(sys.argv[1], encoding="utf-8")).get("related") or []:
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

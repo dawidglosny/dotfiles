@@ -16,14 +16,17 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
 
 - Never merge, never push to the base branch, never force-push, never close the ticket.
 - A PR/MR is always opened as a **draft**.
-- Posting anything to the tracker (questions, the PR link) only after the user says yes to that exact text. The yes
-  in step 6 covers the comment shown there and the move to review.
+- Posting anything to the tracker (questions, the PR link) only after the user says yes to that exact text. The
+  go-ahead in step 2 covers the move to in progress, the yes in step 6 the comment shown there and the move to review.
 - Log every stage change and every notable step with `ticket event` (see "Events"). The log is the record the user
   reviews from; a step that is not logged did not happen as far as they can see.
 - Another open ticket may change the same files in its own worktree. `ticket` checks that after every commit,
   branch and stage event and prints `ticket: WARNING ticket <id> and ticket <other> change the same files: ...`.
   When you see it: tell the user, re-read those files before editing them further, and keep the change to them
   minimal. Never edit the other ticket's worktree.
+- Run `ticket` from the ticket's repository (its main checkout or your worktree), never from another directory: the
+  tracker is the repository's. It refuses a ticket that was started in another repository with another tracker;
+  then change to that repository, do not work around it.
 - Do every step yourself (worktree, commit, push, the draft MR, `ticket` commands); try it before saying it cannot
   be done. When the Bash sandbox blocks one, retrying it outside the sandbox is the user's call: tell them what
   failed and that `ticket sandbox`, run by them in their own terminal, adds what /ticket needs to their Claude Code
@@ -63,7 +66,7 @@ Defaults when a field is missing:
   `validate-branch-name` / `branchlint` settings in `package.json` or their rc files. Read it and pick a name it
   accepts, with the ticket's id in it (`fix/<id>` style: the `{type}` below). With no rule: `ticket/{id}-{slug}`.
   `branch` in the configuration wins over both. In the template, `{id}` is the ticket's id, `{slug}` 3 to 5 lowercase words from
-  the title joined with `-`, and `{type}` one of `feat`, `fix`, `chore`, `refactor`: `fix` for a bug (a tracker
+  the title joined with `-`, in ASCII only (`ą`→`a`, `ł`→`l`, `ś`→`s`, `ü`→`u`, `ß`→`ss`…), and `{type}` one of `feat`, `fix`, `chore`, `refactor`: `fix` for a bug (a tracker
   label or category saying so, or a ticket that describes something broken), `chore` or `refactor` when the ticket
   is plainly that, else `feat`. Say the branch name in the plan; if a hook still refuses it, use the name the hook asks for.
 - `test` / `lint`: from CLAUDE.md, README, package.json, Cargo.toml, Makefile and the like. If none can be found,
@@ -88,6 +91,10 @@ Then `ticket handoff <id>`: if it prints a note, the user worked on the ticket b
 `g` asks for one). It says what they did and what is left: take it as their words, it outranks your own reading of
 the ticket where they differ, and step 3 continues their branch.
 
+Then `ticket past <id>`: the events of earlier runs on this ticket (an empty output: there were none). Their `plan`,
+`answer`, `note`, `branch` and `mr` lines are what was decided and done before: an answer given then still holds, do not
+ask it again; the branch and the PR/MR are where step 3 and step 6 continue.
+
 Pick the base branch of this ticket first; everything below that says `<base>` means it:
 - `base=<branch>` after the id in the request (`/ticket 123 base=feature/4567`), or a branch the handoff note
   (`ticket handoff <id>`, above) says the change goes to (`base feature/4567`, `na feature/4567`): that one.
@@ -98,8 +105,9 @@ Pick the base branch of this ticket first; everything below that says `<base>` m
   plan as a question with the configured base as the other option, never decide it silently.
 - Else `base` from the configuration (below).
 
-Look for work done on it before: `git log --oneline origin/<base> --grep=<id>` (after `git fetch origin`) and
-`ticket branches <id>` (step 3). If there is some, the ticket is a follow-up: what the description asked for is likely
+Look for work done on it before: `git log --oneline origin/<base> --grep=<id>` (after `git fetch origin`),
+`ticket branches <id>` (step 3) and the PR/MR of each branch it lists: `gh pr list --head <branch> --state all --json
+url,state` or `glab mr list --source-branch <branch> --all`. If there is some, the ticket is a follow-up: what the description asked for is likely
 done, and what is left is in the comments newer than the last of those commits (`git log -1 --format=%cI`). Lead the
 plan with them, the newest first, and check the rest of the ticket against the code only to say what is done.
 
@@ -116,13 +124,19 @@ Write a short plan for the user:
 - **Acceptance criteria**: from the ticket; where it has none, your proposal, marked as such.
 - **Base**: the branch you start from and the PR/MR goes to, and why when it is not the configured one. Always
   there: the user may name another branch with the go-ahead, and then that one it is.
-- **Approach**: which files and why, in a few bullets.
+- **Approach**: which files and why, in a few bullets. Then `ticket touching <id> <file>…` with those files: each line
+  is another open ticket whose branch changes them already, with its base. Put it under Risks; when it has your
+  base (another fix on the same feature branch), read its change to those files
+  (`git diff origin/<base>...<its branch> -- <file>`) and plan around it: the two MRs land on one branch.
 - **Tests**: what you add or change, and the commands you will run.
 - **Risks / out of scope**.
 
 Ask about real ambiguities only, with the question tool when you have it (several questions at once are fine).
 Log each one: `ticket event <id> question text="..."`, and each answer: `ticket event <id> answer text="..."`.
 Then ask for a go-ahead on the plan and wait for it. Log it as `ticket event <id> plan text="<the plan, short>"`.
+When the ticket is not in progress yet (`ticket statuses <id>` marks the current status; earlier than in progress,
+such as New), say in that same question that you will move it to in progress, and on the yes run
+`ticket status <id> in_progress` as a command of its own.
 
 If the ticket itself is unclear in a way the author should settle, offer to post the questions as a comment:
 show the exact text, and only on a yes write it to a file (with your file tool, not `printf … > file &&`) and
@@ -137,17 +151,29 @@ Work in a separate worktree, so other tickets and the user's checkout are untouc
 First look for work already done on the ticket: `ticket branches <id>` (it fetches origin) lists the branches with
 the id in their name, one a line: `<branch> TAB local,remote [TAB checkout=<path> [TAB dirty]]`, or, when there are
 none, `(none) TAB checkout=<main checkout> [TAB dirty]`. `dirty` means that checkout has uncommitted changes.
-- A branch checked out in `.claude/worktrees/ticket-<id>`: an earlier run of this skill. Work there. If a
-  branch of the user is listed too and has commits yours lacks (`git log <yours>..<theirs>`), ask before merging them.
-- One other branch: the user's. If it is `dirty`, stop: ask them to commit those changes (a WIP commit is fine) and
-  to tell you when, since a worktree does not see them; never stash, reset or commit them yourself. Log that ask as
-  `ticket event <id> question text="..."`, so the dashboard shows it while you wait. Then
-  `git worktree add .claude/worktrees/ticket-<id> -b <branch> <their branch>` (`origin/<their branch>` when it is
-  only `remote`): yours starts at their last commit, theirs stays as it is. Read
-  `git log --oneline origin/<base>..<their branch>` and its diff before planning, say in the plan what is already
-  done, and tell the user to commit to your branch from now on, not theirs.
-- A branch of the user's with nothing beyond `origin/<base>` (`git log origin/<base>..<branch>` is empty): merged
-  already. Start fresh from the base, not from it.
+A branch is merged when its PR/MR is merged (intake, above) or `git log origin/<base>..<branch>` is empty.
+
+- A branch checked out in `.claude/worktrees/ticket-<id>`: an earlier run of this skill.
+  - Not merged: work there; when it has an open PR/MR, step 6 pushes to it. If a branch of the user is listed too
+    and has commits yours lacks (`git log <yours>..<theirs>`), ask before merging them.
+  - Merged: this is a new round (the ticket came back). Keep the worktree, start a new branch in it from the base:
+    `git -C <worktree> switch -c <branch>-2 origin/<base>` (after `git fetch origin`; `-3` and on when that name is
+    taken, locally or on origin), never on the merged branch again. If the worktree has uncommitted changes, show
+    `git -C <worktree> status --short` and ask first.
+- One other branch, not merged: the user's. Continue on that branch itself, not on a second one: the PR/MR goes from
+  it, and a test environment built from its name keeps working.
+  - If it is `dirty`, stop: ask them to commit those changes (a WIP commit is fine) and to tell you when, since a
+    worktree does not see them; never stash, reset or commit them yourself. Log that ask as
+    `ticket event <id> question text="..."`, so the dashboard shows it while you wait.
+  - If it is checked out (`checkout=<path>`), git will not check it out a second time: ask them to switch that
+    checkout to another branch (`git -C <path> switch <base>`) and tell you when. If they would rather keep it there,
+    make your own branch from theirs instead: `git worktree add .claude/worktrees/ticket-<id> -b <branch> <their branch>`.
+  - Then `git worktree add .claude/worktrees/ticket-<id> <their branch>` (only `remote`:
+    `git worktree add --track -b <their branch> .claude/worktrees/ticket-<id> origin/<their branch>`). Read
+    `git log --oneline origin/<base>..<their branch>` and its diff before planning, say in the plan what is already
+    done, and tell the user that you commit to their branch now, so they pull before they commit to it themselves.
+    When it has an open PR/MR, step 6 pushes to it.
+- A branch of the user's that is merged: start fresh from the base, not from it.
 - Several of the user's: ask which one.
 - `(none)` and `dirty` while the handoff note says they worked on it: the work may be in those uncommitted changes.
   Show `git -C <main checkout> status --short` and ask; if they belong to the ticket, ask the user to put them on a
@@ -217,11 +243,14 @@ Log rounds as `ticket event <id> review round=1 findings=<n>`.
 First one stop for the user: what changed, a line per file (what and why), `git diff --stat origin/<base>...`, the
 tests and the review's outcome, the worktree path if they want to look at the diff themselves, and the exact comment
 for the ticket (the PR/MR link, shown as `<link>` until it exists, and one or two sentences on what now works). Ask
-once: push, open the draft PR/MR, post this comment and move the ticket to review? On a yes do all of it, below and
+once: push, open the draft PR/MR, post this comment and move the ticket to review? When the branch has an open PR/MR
+already (an earlier round, or the user's branch), there is none to open: ask about pushing to it (its link) instead,
+and the comment carries that link. On a yes do all of it, below and
 in step 7, without asking again; on changes asked for, make them, commit and ask again. Log the question and the answer (`question`, `answer`).
 
-Run `ticket overlap <id>`: each line is another open ticket and the files both change. Tell the user (step 7):
-the merge order may matter.
+Run `ticket overlap <id>`: each line is another open ticket and the files both change, with `conflicts: <files>`
+when the two branches would not merge cleanly. Tell the user (step 7): the merge order matters, and with conflicts
+the one merged second needs them resolved.
 
 Run the commit, the push and the `gh`/`glab` command each on its own, from the worktree as the working directory,
 never chained after `cd … &&`: the sandbox lets a command out only when every part of
@@ -234,7 +263,12 @@ holds, so once the push is through (`git ls-remote origin <branch>` or their out
 rest without asking again. If SSH refuses the key (`Permission denied (publickey)`), the key has a
 passphrase and is not in the SSH agent, and you cannot type it: ask the user to load it once in their own
 terminal (on macOS `ssh-add --apple-use-keychain <key>`; the dotfiles' `claude/README.md` shows how to keep it
-loaded), then push again yourself. Then open a draft, depending on `git remote get-url origin`:
+loaded), then push again yourself.
+
+Then look for an open PR/MR of the branch: `gh pr list --head <branch> --state open --json url` or
+`glab mr list --source-branch <branch>`. If there is one, the push has updated it: open no second one, update its
+description only when it no longer fits (step 7), and log its link (`mr url=…`). Otherwise open a draft, depending
+on `git remote get-url origin`:
 - GitHub: `gh pr create --draft --base <base> --title "<title>" --body-file <file>`
 - GitLab: `glab mr create --draft -s <branch> -b <base> -t "<title>" --description-file <file> --yes`
   (glab older than 1.115 has no `--description-file`: use `-d "$(cat <file>)"`). Never `--fill`, it pushes by itself.
