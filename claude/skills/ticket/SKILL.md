@@ -1,7 +1,7 @@
 ---
 name: ticket
 description: Take a ticket from the issue tracker (GitHub Issues, Easy Redmine…) from reading to a draft pull/merge request ready for human review - clarify it with the user, implement it in its own worktree and branch, have an independent reviewer agent check it, fix what it finds, open a draft PR/MR. Use when the user says "/ticket 123", "take ticket 123", "do issue #45", "zrób ticket 123" or pastes a ticket link and asks to implement it.
-argument-hint: "<ticket id or URL>"
+argument-hint: "<ticket id or URL> [base=<branch>]"
 ---
 
 # /ticket: from a ticket to a draft PR/MR
@@ -88,6 +88,16 @@ Then `ticket handoff <id>`: if it prints a note, the user worked on the ticket b
 `g` asks for one). It says what they did and what is left: take it as their words, it outranks your own reading of
 the ticket where they differ, and step 3 continues their branch.
 
+Pick the base branch of this ticket first; everything below that says `<base>` means it:
+- `base=<branch>` after the id in the request (`/ticket 123 base=feature/4567`), or a branch the handoff note
+  (`ticket handoff <id>`, above) says the change goes to (`base feature/4567`, `na feature/4567`): that one.
+- Else `ticket base <id>`: branches on origin of the tickets this one hangs on, `<branch> TAB <relation> #<other>`
+  (its parent, related tickets, tickets its description names). A fix or a follow-up to a feature still on its own
+  branch (named after the main ticket, with its own test environment) goes there, not to the default base. One
+  line: propose it; several: ask which, or the configured base. Either way it is the user's call: put it in the
+  plan as a question with the configured base as the other option, never decide it silently.
+- Else `base` from the configuration (below).
+
 Look for work done on it before: `git log --oneline origin/<base> --grep=<id>` (after `git fetch origin`) and
 `ticket branches <id>` (step 3). If there is some, the ticket is a follow-up: what the description asked for is likely
 done, and what is left is in the comments newer than the last of those commits (`git log -1 --format=%cI`). Lead the
@@ -104,6 +114,8 @@ until you know where the change goes and how the area is tested.
 Write a short plan for the user:
 - **Goal**: one sentence.
 - **Acceptance criteria**: from the ticket; where it has none, your proposal, marked as such.
+- **Base**: the branch you start from and the PR/MR goes to, and why when it is not the configured one. Always
+  there: the user may name another branch with the go-ahead, and then that one it is.
 - **Approach**: which files and why, in a few bullets.
 - **Tests**: what you add or change, and the commands you will run.
 - **Risks / out of scope**.

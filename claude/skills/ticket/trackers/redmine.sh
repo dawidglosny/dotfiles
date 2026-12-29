@@ -5,7 +5,9 @@
 #   redmine.sh get <id>             the issue as normalized JSON (the same shape for every adapter):
 #                                   {"id","title","url","status","author","labels":[],"body","comments":[{"author","date","body"}]}
 #                                     plus "assignee" (a name, "" for nobody) and "attachments":[{"name","url"}]
-#                                     (downloading one needs the API key too)
+#                                     (downloading one needs the API key too), and "related":[{"id","relation"}]: the
+#                                     parent ("parent") and the related issues (Redmine's relation type: relates,
+#                                     blocks, precedes, copied_to…), for `ticket base`
 #   redmine.sh comment <id> <file>  adds the file as a note (comment) to the issue
 #   redmine.sh mine [--all]         open issues assigned to you (in every project, so --all changes nothing), one JSON
 #                                   object a line: {"id","title","url","status","updated","project"}
@@ -62,7 +64,7 @@ api() {
 case "${1:-}" in
   get)
     # --retry: Easy Redmine limits the API (150 reads a minute) and answers 429 above that
-    response="$(api --retry 3 --retry-delay 5 "$url/issues/$2.json?include=journals,attachments")" \
+    response="$(api --retry 3 --retry-delay 5 "$url/issues/$2.json?include=journals,attachments,relations")" \
       || die "could not read issue $2 from $url (wrong id, no access, or the REST API is off)"
     # Journals without notes are field changes (status, assignee…); private notes are left out of the ticket
     printf '%s' "$response" | jq -c --arg url "$url/issues/$2" '.issue | {
@@ -71,7 +73,10 @@ case "${1:-}" in
       body: (.description // ""),
       comments: [(.journals // [])[] | select((.notes // "") != "" and (.private_notes // false) == false)
         | {author: (.user.name // ""), date: .created_on, body: .notes}],
-      attachments: [(.attachments // [])[] | {name: .filename, url: .content_url}]
+      attachments: [(.attachments // [])[] | {name: .filename, url: .content_url}],
+      related: ([.parent // empty | {id: (.id | tostring), relation: "parent"}]
+        + [.id as $me | (.relations // [])[]
+           | {id: ((if .issue_id == $me then .issue_to_id else .issue_id end) | tostring), relation: .relation_type}])
     }'
     ;;
   comment)

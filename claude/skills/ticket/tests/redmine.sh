@@ -17,6 +17,7 @@ got="$(sh "$adapter" get 1234)"
 printf "%s" "$got" | jq -e '.id == "1234" and .title == "Dodać \"eksport\" zamówień do CSV" and .status == "New"' >/dev/null || fail "fields: $got"
 printf "%s" "$got" | jq -e '.comments | length == 1 and .[0].body == "Separator: średnik"' >/dev/null || fail "only public notes with text: $got"
 printf "%s" "$got" | jq -e '.attachments[0].name == "mockup.png" and .url == "http://127.0.0.1:'$port'/issues/1234"' >/dev/null || fail "attachments / url: $got"
+printf "%s" "$got" | jq -e '.related == [{"id":"1200","relation":"parent"},{"id":"1300","relation":"relates"},{"id":"1190","relation":"blocks"}]' >/dev/null || fail "related: $got"
 
 printf 'Pytanie: "średnik"?\nDruga linia' > "$tmp/note.txt"
 sh "$adapter" comment 1234 "$tmp/note.txt" || fail "comment"

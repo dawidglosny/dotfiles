@@ -69,14 +69,23 @@ The fields (all optional; without them the defaults are guessed from the reposit
 `branch` is a template: `{id}`, `{slug}` (a few words of the title) and `{type}` (`feat`, `fix`, `chore` or
 `refactor`, which the agent picks from the ticket). Without it the agent follows the project's own rule (a
 branch-name check in its husky or other git hooks, `validate-branch-name` in `package.json`), and only with none
-`ticket/{id}-{slug}`. `redmine_url` (the Redmine address) and `statuses` (see below) can be set the same way. This repository has its
+`ticket/{id}-{slug}`.
+
+`base` is the default only. A fix for a feature that still lives on its own branch (named after the main ticket,
+with its own test environment) goes to that branch: the agent looks for branches on origin of the ticket's parent,
+related tickets (Redmine) or tickets its description names (`#12`, GitHub) and proposes one in the plan, for you to
+confirm. `/ticket 123 base=feature/4567` sets it outright; from the dashboard (`g`), write `base feature/4567` in the
+note it asks for. The plan always names the base, so you can also change it there with the go-ahead. The worktree starts from that branch and the draft MR
+goes to it.
+
+`redmine_url` (the Redmine address) and `statuses` (see below) can be set the same way. This repository has its
 own `.claude/ticket.json`: the test runs Neovim and WezTerm with the configs of the worktree, because
 `~/.config/nvim` and `~/.config/wezterm` point at the main checkout.
 
 ### Trackers
 
 `skills/ticket/trackers/<name>.sh`, each with `get <id>` (prints the ticket as JSON in one shape:
-`id, title, url, status, author, labels, body, comments[]`) and `comment <id> <file>`. A new tracker at a new job
+`id, title, url, status, author, labels, body, comments[]`, plus `related[]` for the base above) and `comment <id> <file>`. A new tracker at a new job
 is one new file.
 
 | Adapter | Needs |

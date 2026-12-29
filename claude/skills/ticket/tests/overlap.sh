@@ -48,4 +48,15 @@ git worktree remove --force .claude/worktrees/ticket-15 # merged and cleaned up
 WEZTERM_PANE=12 "$ticket" event 12 stage name=review >/dev/null
 [ "$(cat "$pane/12.ticket")" = "$(printf '12\treview\t')" ] || fail "overlap kept after the other worktree went: $(cat "$pane/12.ticket")"
 [ -z "$("$ticket" overlap)" ] || fail "overlap list not empty"
+# ticket base: the branches on origin of the tickets this one hangs on
+git init -q --bare "$tmp/origin.git"
+git remote add origin "$tmp/origin.git"
+for b in main feature/1200-wrzutnia feature/12000-other RM-1190 ticket/1234-own; do git push -q origin "main:refs/heads/$b"; done
+printf '#!/bin/sh\nprintf %s "{\\"id\\":\\"$2\\",\\"title\\":\\"t\\",\\"url\\":\\"u\\",\\"related\\":[{\\"id\\":\\"1200\\",\\"relation\\":\\"parent\\"},{\\"id\\":\\"1300\\",\\"relation\\":\\"relates\\"},{\\"id\\":\\"1190\\",\\"relation\\":\\"blocks\\"},{\\"id\\":\\"1234\\",\\"relation\\":\\"mentioned\\"}]}"\n' '%s' > "$fake"
+"$ticket" start test-fake 1234 >/dev/null
+got="$("$ticket" base 1234)"
+[ "$got" = "$(printf 'feature/1200-wrzutnia\tparent #1200\nRM-1190\tblocks #1190')" ] || fail "base: $got"
+printf '#!/bin/sh\nprintf "{\\"id\\":\\"%%s\\",\\"title\\":\\"t\\",\\"url\\":\\"u\\"}" "$2"\n' > "$fake"
+"$ticket" start test-fake 1252 >/dev/null
+[ -z "$("$ticket" base 1252)" ] || fail "base without related tickets"
 echo "ticket overlaps: ok"

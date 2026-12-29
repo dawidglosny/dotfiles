@@ -7,7 +7,10 @@ KEY = "test-key-123"
 ISSUE = {"issue": {"id": 1234, "project": {"id": 1, "name": "Shop"}, "tracker": {"id": 2, "name": "Feature"},
   "status": {"id": 1, "name": "New"}, "assigned_to": {"id": 6, "name": "Jan Kowalski"}, "priority": {"id": 2, "name": "Normal"}, "author": {"id": 5, "name": "Anna Nowak"},
   "subject": "Dodać \"eksport\" zamówień do CSV", "description": "Klient chce eksport.\nKolumny: id, data, kwota.",
-  "created_on": "2026-12-20T10:00:00Z", "attachments": [{"id": 9, "filename": "mockup.png", "content_url": "http://127.0.0.1:8765/attachments/download/9/mockup.png"}],
+  "created_on": "2026-12-20T10:00:00Z", "parent": {"id": 1200},
+  "relations": [{"id": 1, "issue_id": 1234, "issue_to_id": 1300, "relation_type": "relates"},
+                {"id": 2, "issue_id": 1190, "issue_to_id": 1234, "relation_type": "blocks"}],
+  "attachments": [{"id": 9, "filename": "mockup.png", "content_url": "http://127.0.0.1:8765/attachments/download/9/mockup.png"}],
   "journals": [
     {"id": 1, "user": {"id": 5, "name": "Anna Nowak"}, "notes": "Separator: średnik", "created_on": "2026-12-21T09:00:00Z", "private_notes": False, "details": []},
     {"id": 2, "user": {"id": 6, "name": "Jan Kowalski"}, "notes": "", "created_on": "2026-12-21T09:05:00Z", "private_notes": False, "details": [{"property": "attr", "name": "status_id", "old_value": "1", "new_value": "2"}, {"property": "attr", "name": "assigned_to_id", "old_value": "5", "new_value": "6"}]},

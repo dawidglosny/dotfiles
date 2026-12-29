@@ -3,6 +3,7 @@
 #
 #   github.sh get <id>             the issue as normalized JSON (the same shape for every adapter):
 #                                  {"id","title","url","status","author","labels":[],"body","comments":[{"author","date","body"}]}
+#                                  plus "related":[{"id","relation":"mentioned"}]: the issues its description names (#12)
 #   github.sh comment <id> <file>  posts the file as a comment
 #   github.sh mine [--all]         open issues assigned to you, one JSON object a line: {"id","title","url","status","updated"};
 #                                  --all: in every repository (one search), with "project": the repository's name
@@ -28,6 +29,8 @@ case "${1:-}" in
       id: (.number | tostring), title, url, status: .state, author: .author.login,
       assignee: ([.assignees[].login] | join(", ")),
       labels: [.labels[].name], body,
+      related: ([.number as $me | (.body // "") | scan("(?<![\\w/])#([0-9]+)") | .[0]
+        | select(. != ($me | tostring))] | unique | map({id: ., relation: "mentioned"})),
       comments: [.comments[] | {author: .author.login, date: .createdAt, body}]
     } | tojson'
     ;;

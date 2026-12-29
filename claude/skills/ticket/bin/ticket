@@ -25,6 +25,9 @@
 #                                          [TAB checkout=<path> [TAB dirty]]; dirty = that checkout has uncommitted
 #                                          changes. The main checkout's own state, when no branch matches:
 #                                          "(none)" TAB checkout=<path> [TAB dirty]
+#   ticket base <id>                       branches on origin of the tickets this one hangs on (its parent, related or
+#                                          mentioned tickets), one a line: <branch> TAB <relation> #<other id>; a
+#                                          fix for a feature that lives on its parent's branch goes there, not to main
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
@@ -145,6 +148,17 @@ run_adapter() {
 remember_root() {
   mkdir -p "$state_root/$(repo_name)"
   repo_root > "$state_root/$(repo_name)/root"
+}
+
+# Branches whose name carries the ticket id: branch_names <root> <id> <ref prefix>… The id as the first number of a
+# name part: after the start or a /, maybe after a word and - or _ (feature/1234-x, 1234-x, RM-1234, fix_1234);
+# not 12345, 51234 or hotfix/2026-1-1 for #1
+branch_names() {
+  r="$1" n="$2"
+  shift 2
+  git -C "$r" for-each-ref --format='%(refname)' "$@" \
+    | sed -e 's|^refs/heads/||' -e 's|^refs/remotes/origin/||' | grep -vx HEAD \
+    | grep -E "(^|/)([A-Za-z]+[-_])*$n([-_/]|\$)" | awk '!seen[$0]++' || true
 }
 
 ticket_dir() {
@@ -441,16 +455,32 @@ case "$cmd" in
     [ $# -eq 1 ] || die "usage: ticket show <id>"
     cat "$(ticket_dir "$1")/ticket.json"
     ;;
+  base)
+    [ $# -eq 1 ] || die "usage: ticket base <id>"
+    dir="$(ticket_dir "$1")"
+    [ -f "$dir/ticket.json" ] || die "ticket $1 is not started (ticket start first)"
+    py="$(find_python)"
+    [ -n "$py" ] || exit 0
+    root="$(repo_root)"
+    git -C "$root" fetch -q origin 2>/dev/null || true
+    # The tickets this one hangs on (its parent first), as the adapter saved them under "related"
+    "$py" -c 'import json, sys
+for r in json.load(open(sys.argv[1], encoding="utf-8")).get("related") or []:
+    i = str(r.get("id", ""))
+    if i.isalnum(): print(i, r.get("relation") or "related")' "$dir/ticket.json" \
+      | while read -r other relation; do
+          [ "$other" = "$1" ] && continue
+          branch_names "$root" "$other" refs/remotes/origin | while IFS= read -r b; do
+            printf '%s\t%s #%s\n' "$b" "$relation" "$other"
+          done
+        done | awk -F '\t' '!seen[$1]++'
+    ;;
   branches)
     [ $# -eq 1 ] || die "usage: ticket branches <id>"
     case "$1" in '' | *[!A-Za-z0-9_-]*) die "invalid ticket id: $1" ;; esac
     root="$(repo_root)"
     git -C "$root" fetch -q origin 2>/dev/null || true
-    # The id as the first number of a name part: after the start or a /, maybe after a word and - or _
-    # (feature/1234-x, 1234-x, RM-1234, fix_1234); not 12345, 51234 or hotfix/2026-1-1 for #1
-    names="$(git -C "$root" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin \
-      | sed -e 's|^refs/heads/||' -e 's|^refs/remotes/origin/||' | grep -vx HEAD \
-      | grep -E "(^|/)([A-Za-z]+[-_])*$1([-_/]|\$)" | awk '!seen[$0]++' || true)"
+    names="$(branch_names "$root" "$1" refs/heads refs/remotes/origin)"
     trees="$(git -C "$root" worktree list --porcelain)"
     checkout_of() { # the worktree that has the branch checked out, if any
       printf '%s\n' "$trees" | awk -v b="refs/heads/$1" '/^worktree /{p=substr($0,10)} $0=="branch " b{print p; exit}'
@@ -503,7 +533,7 @@ case "$cmd" in
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac
