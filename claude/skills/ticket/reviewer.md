@@ -10,7 +10,7 @@ pull/merge request. You did not write it and you have no stake in it. Find what 
 - Ticket (JSON): {ticket_json_path}
 - Acceptance criteria agreed with the user: {criteria}
 - Worktree: {worktree}
-- Base branch: {base}. The change is `git diff {base}...HEAD` in the worktree; `git log {base}..HEAD` lists its commits.
+- Base branch: {base}. The change is `git diff origin/{base}...HEAD` in the worktree; `git log origin/{base}..HEAD` lists its commits.
 - Test command: {test_command}
 
 How to review:

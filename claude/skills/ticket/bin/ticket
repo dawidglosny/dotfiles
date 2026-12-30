@@ -4,6 +4,7 @@
 #
 #   ticket start <tracker> <id>            fetch the ticket, save it and log "start"; prints the ticket JSON
 #   ticket event <id> <type> [key=value]…  append an event; type "stage" with name=<stage> also sets the stage
+#                                          (type "commit" with sha= warns when that commit is not on the ticket's branch)
 #   ticket comment <id> <file>             post a comment to the ticket (the skill asks you first)
 #   ticket config                          this repository's /ticket configuration (lib/config.py: the repository's
 #                                          .claude/ticket.json over claude/ticket.local.json in the dotfiles)
@@ -378,6 +379,17 @@ case "$cmd" in
       done
       write_pane "$dir"
     fi
+    if [ "$type" = commit ]; then
+      # A commit made in the wrong checkout (a shell that went back to its start folder) is not on the ticket's branch
+      sha="" branch="$(last_field "$dir" branch name)"
+      for pair in "$@"; do case "$pair" in sha=*) sha="${pair#sha=}" ;; esac; done
+      if [ -n "$sha" ] && [ -n "$branch" ] && git rev-parse -q --verify "refs/heads/$branch" >/dev/null \
+        && git rev-parse -q --verify "$sha^{commit}" >/dev/null \
+        && ! git merge-base --is-ancestor "$sha" "refs/heads/$branch" 2>/dev/null; then
+        printf 'ticket: WARNING commit %s is not on branch %s: it was made in another checkout (%s?). Tell the user; do not move it yourself.\n' \
+          "$sha" "$branch" "$(git rev-parse --show-toplevel 2>/dev/null)"
+      fi
+    fi
     case "$type" in commit | branch | stage) refresh_overlaps "$id" ;; esac
     ;;
   overlap)
@@ -562,7 +574,11 @@ for r in json.load(open(sys.argv[1], encoding="utf-8")).get("related") or []:
     checkout_of() { # the worktree that has the branch checked out, if any
       printf '%s\n' "$trees" | awk -v b="refs/heads/$1" '/^worktree /{p=substr($0,10)} $0=="branch " b{print p; exit}'
     }
-    dirty_of() { [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ] && printf '\tdirty'; return 0; }
+    # Uncommitted changes, apart from the ticket worktrees under .claude/worktrees/ (untracked until excluded)
+    dirty_of() {
+      [ -n "$(git -C "$1" status --porcelain -- . ':(exclude).claude/worktrees' 2>/dev/null)" ] && printf '\tdirty'
+      return 0
+    }
     if [ -z "$names" ]; then
       printf '(none)\tcheckout=%s%s\n' "$root" "$(dirty_of "$root")"
       exit 0
@@ -610,7 +626,7 @@ for r in json.load(open(sys.argv[1], encoding="utf-8")).get("related") or []:
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,51p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

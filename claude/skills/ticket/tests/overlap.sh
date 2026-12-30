@@ -42,6 +42,19 @@ got="$("$ticket" touching 12 ./cart.ts orders.ts other.ts)"
 [ "$got" = "$(printf '15\tcart.ts, orders.ts\tbase=main')" ] || fail "touching: $got"
 [ -z "$("$ticket" touching 15 other.ts)" ] || fail "touching a file nobody changes"
 
+# A commit that is not on the ticket's branch (made in another checkout) is warned about
+stray="$(git commit-tree "HEAD^{tree}" -m stray)"
+out="$("$ticket" event 12 commit sha="$stray" message=m)"
+printf '%s' "$out" | grep -q "WARNING commit $stray is not on branch ticket/12" || fail "no stray commit warning: $out"
+out="$("$ticket" event 12 commit sha="$(git -C .claude/worktrees/ticket-12 rev-parse HEAD)" message=m)"
+printf '%s' "$out" | grep -q 'is not on branch' && fail "warned about a commit on the branch: $out"
+# The ticket worktrees alone do not make the main checkout dirty
+got="$("$ticket" branches 99)"
+[ "$got" = "$(printf '(none)\tcheckout=%s' "$(git rev-parse --show-toplevel)")" ] || fail "branches with only worktrees untracked: $got"
+echo x > stray.txt
+"$ticket" branches 99 | grep -q 'dirty$' || fail "an untracked file is dirty"
+rm stray.txt
+
 # Run from another repository with another tracker, a write for a ticket started in shop is refused (no gh call)
 mkdir -p "$tmp/bin"; printf '#!/bin/sh\necho called >> "%s/gh.log"; exit 1\n' "$tmp" > "$tmp/bin/gh"; chmod +x "$tmp/bin/gh"
 git init -q -b main "$tmp/other"

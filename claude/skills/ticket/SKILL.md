@@ -108,8 +108,14 @@ Pick the base branch of this ticket first; everything below that says `<base>` m
 Look for work done on it before: `git log --oneline origin/<base> --grep=<id>` (after `git fetch origin`),
 `ticket branches <id>` (step 3) and the PR/MR of each branch it lists: `gh pr list --head <branch> --state all --json
 url,state` or `glab mr list --source-branch <branch> --all`. If there is some, the ticket is a follow-up: what the description asked for is likely
-done, and what is left is in the comments newer than the last of those commits (`git log -1 --format=%cI`). Lead the
+done, and what is left is in the comments newer than the last work on it: the latest of the last of those commits
+(`git log -1 --format=%cI`), the last commit of a ticket branch that is not merged, and the last `mr` or `comment`
+line of `ticket past` (its `ts`). Lead the
 plan with them, the newest first, and check the rest of the ticket against the code only to say what is done.
+
+When `ticket branches <id>` shows a branch of the user's that step 3 continues and it is `dirty` or checked out in
+their checkout, ask now, before the plan, in one question: to commit those changes and to switch that checkout to
+another branch (step 3 says why). Read their branch once they have, so the plan says what is already done.
 
 Read the ticket: title, description, comments, labels. Attachments are listed by name and URL; if one matters
 (a screenshot, a spec), tell the user, since downloading it needs the tracker's credentials. Then read CLAUDE.md and the code the ticket is about
@@ -134,8 +140,9 @@ Write a short plan for the user:
 Ask about real ambiguities only, with the question tool when you have it (several questions at once are fine).
 Log each one: `ticket event <id> question text="..."`, and each answer: `ticket event <id> answer text="..."`.
 Then ask for a go-ahead on the plan and wait for it. Log it as `ticket event <id> plan text="<the plan, short>"`.
-When the ticket is not in progress yet (`ticket statuses <id>` marks the current status; earlier than in progress,
-such as New), say in that same question that you will move it to in progress, and on the yes run
+When the ticket is not in progress yet (its status: `.status` of `ticket view <id>`; earlier than in progress means
+New, a reopened status such as Ponownie otwarty / Reopened / Feedback, or one `ticket statuses <id>` does not list at
+all), say in that same question that you will move it to in progress, and on the yes run
 `ticket status <id> in_progress` as a command of its own.
 
 If the ticket itself is unclear in a way the author should settle, offer to post the questions as a comment:
@@ -157,17 +164,18 @@ A branch is merged when its PR/MR is merged (intake, above) or `git log origin/<
   - Not merged: work there; when it has an open PR/MR, step 6 pushes to it. If a branch of the user is listed too
     and has commits yours lacks (`git log <yours>..<theirs>`), ask before merging them.
   - Merged: this is a new round (the ticket came back). Keep the worktree, start a new branch in it from the base:
-    `git -C <worktree> switch -c <branch>-2 origin/<base>` (after `git fetch origin`; `-3` and on when that name is
+    `git -C <worktree> switch --no-track -c <branch>-2 origin/<base>` (after `git fetch origin`; `-3` and on when that name is
     taken, locally or on origin), never on the merged branch again. If the worktree has uncommitted changes, show
     `git -C <worktree> status --short` and ask first.
 - One other branch, not merged: the user's. Continue on that branch itself, not on a second one: the PR/MR goes from
   it, and a test environment built from its name keeps working.
+  - These asks come before the plan (intake, below), in one question: commit, and switch the checkout.
   - If it is `dirty`, stop: ask them to commit those changes (a WIP commit is fine) and to tell you when, since a
     worktree does not see them; never stash, reset or commit them yourself. Log that ask as
     `ticket event <id> question text="..."`, so the dashboard shows it while you wait.
   - If it is checked out (`checkout=<path>`), git will not check it out a second time: ask them to switch that
     checkout to another branch (`git -C <path> switch <base>`) and tell you when. If they would rather keep it there,
-    make your own branch from theirs instead: `git worktree add .claude/worktrees/ticket-<id> -b <branch> <their branch>`.
+    make your own branch from theirs instead: `git worktree add --no-track .claude/worktrees/ticket-<id> -b <branch> <their branch>`.
   - Then `git worktree add .claude/worktrees/ticket-<id> <their branch>` (only `remote`:
     `git worktree add --track -b <their branch> .claude/worktrees/ticket-<id> origin/<their branch>`). Read
     `git log --oneline origin/<base>..<their branch>` and its diff before planning, say in the plan what is already
@@ -181,11 +189,13 @@ A branch is merged when its PR/MR is merged (intake, above) or `git log origin/<
 - `(none)` otherwise: start fresh.
 
 Starting fresh:
-- If a worktree tool is available (EnterWorktree), use it with the name `ticket-<id>`, then rename the branch:
-  `git branch -m <branch>`.
-- Otherwise: `git worktree add .claude/worktrees/ticket-<id> -b <branch> origin/<base>` (after `git fetch origin`),
-  and work in that directory.
-- Either way, if `git check-ignore -q .claude/worktrees/x` fails, append `.claude/worktrees/` to the file that
+- `git worktree add --no-track .claude/worktrees/ticket-<id> -b <branch> origin/<base>` (after `git fetch origin`),
+  run in the ticket's repository, and work in that directory. `--no-track`: without it the branch tracks the base,
+  and a plain `git push` would go to the base (a feature branch, too). A worktree tool of the session
+  (EnterWorktree) only when the session runs in the ticket's repository and the base is its default branch: it
+  makes the worktree in the session's own repository, from the default branch; rename the branch after it
+  (`git branch -m <branch>`).
+- Whatever the case above, if `git check-ignore -q .claude/worktrees/x` fails, append `.claude/worktrees/` to the file that
   `git rev-parse --git-path info/exclude` names (local, never committed), so the worktree does not show up as an
   untracked directory in the main checkout.
 
@@ -200,7 +210,11 @@ continue the user's work).
 - Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`.
   Commit with plain `git commit -m …` on its own, with the worktree as the working directory (a `cd <worktree>`
   in a call of its own before it), not `git -C … commit` and never after `cd … &&` (see step 6: only a command that
-  starts with `git commit` leaves the sandbox, where a hook running lint-staged or the linter may fail). If a hook still fails only for the sandbox,
+  starts with `git commit` leaves the sandbox, where a hook running lint-staged or the linter may fail). Check once,
+  before the first commit, that the shell stays there: `git rev-parse --show-toplevel` in a call of its own must print
+  the worktree path. If it does not (a shell that goes back to its start folder after every call, as a subagent's
+  does), commit with `git -C <worktree> commit -m …` instead, every time. `ticket event <id> commit` warns when the
+  commit is not on the ticket's branch: then tell the user where it went and do not move it yourself. If a hook still fails only for the sandbox,
   say so with `ticket sandbox` (see above); never `--no-verify`.
   After each: `ticket event <id> commit sha=<short sha> message="<subject>"`, and tell the user in a line or two
   what changed where: `app/exports/order_csv.rb: prices with a decimal comma, through the locale helper`.
