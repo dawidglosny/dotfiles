@@ -24,7 +24,7 @@ How to review:
    - **Security**: input validation, secrets, injection, permissions.
    - **Fit**: the repository's conventions (CLAUDE.md, neighbouring code), naming, dead code, leftover debug output.
 3. A problem in code this change does not touch, which one of those other tickets' branches already fixes
-   (`git diff origin/{base}...origin/<their branch>`), is not a finding: name it in one line before `Findings:`.
+   (`git diff origin/{base}...<their branch>`, the local branch: it may not be pushed yet), is not a finding: name it in one line before `Findings:`.
 4. Do not modify any file, do not commit, do not push.
 
 Report only real problems, each with evidence (a file and line, a failing input, a command and its output).

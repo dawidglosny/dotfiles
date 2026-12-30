@@ -30,9 +30,10 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
 - Check once, after your first `cd` into the worktree (step 3), that the shell stays there: `git rev-parse
   --show-toplevel` in a call of its own must print the worktree path. If it does not (a shell that goes back to its
   start folder after every call, as a subagent's does), name the directory in every command that must run there,
-  for the whole run: `ticket -C <worktree> …`, `git -C <worktree> commit …` and `git -C <worktree> push …`, and
+  for the whole run: `ticket -C <worktree> …`, `git -C <worktree> commit …`, and
   `gh … -R <owner>/<repo>` or `glab … -R <group>/<project>` (from `git remote get-url origin`); tests and lint as
   `cd <worktree> && <command>`. Wherever the steps below say "on its own, from the worktree", this is the form.
+  The push is the exception: a permission rule may deny `git push`, and `git -C … push` would slip past it (step 6).
 - Do every step yourself (worktree, commit, push, the draft MR, `ticket` commands); try it before saying it cannot
   be done. When the Bash sandbox blocks one, retrying it outside the sandbox is the user's call: tell them what
   failed and that `ticket sandbox`, run by them in their own terminal, adds what /ticket needs to their Claude Code
@@ -285,8 +286,9 @@ Run the commit, the push and the `gh`/`glab` command each on its own, from the w
 it is allowed, so a chain stays inside even where the user allowed `git push` and `glab`. The same goes for
 `ticket` itself: run it alone, by its full path (with `-C <worktree>` where the shell does not keep its `cd`).
 
-Push: `git push -u origin <branch>`, in exactly this form (`git -C <worktree> push -u origin <branch>` only in a shell
-that does not keep its `cd`). If a permission rule denies it, do not try another form:
+Push: `git push -u origin <branch>`, in exactly this form, never `git -C … push`: worktrees share their branches, so
+naming the branch pushes the right one from any directory of the repository, also in a shell that does not keep its
+`cd`. If that shell starts outside the repository, or a permission rule denies the push, do not try another form:
 give the user one line, `! git -C <worktree> push -u origin <branch>`, and end your turn; the yes above still
 holds, so once the push is through (`git ls-remote origin <branch>` or their output shows your last commit) do the
 rest without asking again. If SSH refuses the key (`Permission denied (publickey)`), the key has a
