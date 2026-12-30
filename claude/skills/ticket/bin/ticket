@@ -2,6 +2,7 @@
 # Helper for the /ticket skill: fetches tickets through a tracker adapter and keeps an event log per ticket.
 # Plain sh without jq, so it also runs in Git Bash on Windows (Claude Code's shell there).
 #
+#   ticket -C <dir> <command>…            any command as if run from <dir> (for a shell that does not keep its cd)
 #   ticket start <tracker> <id>            fetch the ticket, save it and log "start"; prints the ticket JSON
 #   ticket event <id> <type> [key=value]…  append an event; type "stage" with name=<stage> also sets the stage
 #                                          (type "commit" with sha= warns when that commit is not on the ticket's branch)
@@ -29,15 +30,16 @@
 #   ticket base <id>                       branches on origin of the tickets this one hangs on (its parent, related or
 #                                          mentioned tickets), one a line: <branch> TAB <relation> #<other id>; a
 #                                          fix for a feature that lives on its parent's branch goes there, not to main
-#   ticket touching <id> <file>…           other open tickets whose branches change these files already: <other id>
-#                                          TAB <files> TAB base=<their base>; for the plan, before the first commit
+#   ticket touching <id> <file>…           other open tickets whose branches (or uncommitted worktrees) change these
+#                                          files already: <other id> TAB <files> TAB base=<their base>; for the plan
 #   ticket past <id>                       what earlier runs on the ticket decided (plan, answers, notes, branch, MR…):
 #                                          their events.jsonl lines from before the last start
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
 #   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets; with an id:
-#                                          <other id> TAB <files> [TAB conflicts: <files>] when the two would not merge
+#                                          <other id> TAB <files> TAB branch=<theirs> [TAB conflicts: <files>] when the
+#                                          two would not merge
 #   ticket sandbox                         add what /ticket needs to Claude Code's sandbox settings, after y in
 #                                          the terminal (the state directory, ticket, git push, gh, glab)
 #   ticket dash [--web [--port N]]         the dashboard of all tickets, in the terminal (dash/tui.py) or the browser
@@ -50,8 +52,8 @@
 #   overlap       "<other id><TAB><files>" lines: other open tickets whose branches change the same files
 #
 # Overlaps: after every commit, branch or stage event the branches of all open tickets of the repository (those whose
-# worktree still exists) are compared with `git diff --name-only`. A new overlap is logged on both tickets and
-# printed, so the agent that ran the command learns about it too. For the WezTerm tab the ticket, its stage and
+# worktree still exists) are compared with `git diff --name-only`, uncommitted changes in their worktrees included.
+# A new overlap is logged on both tickets and printed, so the agent that ran the command learns about it too. For the WezTerm tab the ticket, its stage and
 # its overlaps are written to ~/.cache/wezterm-claude/<pane>.ticket (see wezterm/attention.lua).
 #
 # Trackers: trackers/<name>.sh next to bin/, with "get <id>" (prints normalized JSON), "comment <id> <file>", "mine"
@@ -238,7 +240,9 @@ open_changes() {
     [ -n "$branch" ] && [ -d "$path" ] && git rev-parse -q --verify "refs/heads/$branch" >/dev/null || continue
     ref="${base:-main}"
     git rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null && ref="origin/$ref"
-    git diff --name-only "$ref...$branch" 2>/dev/null | sed "s|^|$(basename "$d")$TAB|" >> "$1" || true
+    # Committed on the branch, plus what its worktree changes and has not committed yet (the other agent's edits)
+    { git diff --name-only "$ref...$branch"; git -C "$path" diff --name-only HEAD
+      git -C "$path" ls-files --others --exclude-standard; } 2>/dev/null | sort -u | sed "s|^|$(basename "$d")$TAB|" >> "$1" || true
   done
 }
 
@@ -340,6 +344,12 @@ adapter() {
   printf '%s' "$script"
 }
 
+# -C <dir>: run as if from <dir> (a ticket's worktree or repository), for a shell that does not keep its cd
+if [ "${1:-}" = -C ]; then
+  [ $# -ge 2 ] || die "usage: ticket -C <dir> <command>..."
+  cd "$2" || die "no such directory: $2"
+  shift 2
+fi
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
@@ -401,9 +411,9 @@ case "$cmd" in
         # Would the two branches merge cleanly? (git merge-tree --write-tree: git 2.38 or later)
         conflicts="$(git merge-tree --write-tree --name-only --no-messages "$mine" "$theirs" 2>/dev/null | sed 1d | paste -sd, - | sed 's/,/, /g' || true)"
         if [ -n "$conflicts" ]; then
-          printf '%s\t%s\tconflicts: %s\n' "$other" "$files" "$conflicts"
+          printf '%s\t%s\tbranch=%s\tconflicts: %s\n' "$other" "$files" "$theirs" "$conflicts"
         else
-          printf '%s\t%s\n' "$other" "$files"
+          printf '%s\t%s\tbranch=%s\n' "$other" "$files" "$theirs"
         fi
       done
     else
@@ -626,7 +636,7 @@ for r in json.load(open(sys.argv[1], encoding="utf-8")).get("related") or []:
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,51p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

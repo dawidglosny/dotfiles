@@ -37,10 +37,15 @@ out="$(commit 15 orders.ts readme.md)"
 printf '%s' "$out" | grep -q 'ticket 15 and ticket 12 change the same files: orders.ts, readme.md' || fail "warning text: $out"
 out="$(WEZTERM_PANE=15 "$ticket" event 15 stage name=review)"; [ -z "$out" ] || fail "warned twice: $out"
 got="$("$ticket" overlap 12)"
-[ "$got" = "$(printf '15\torders.ts, readme.md\tconflicts: orders.ts, readme.md')" ] || fail "overlap with conflicts: $got"
+[ "$got" = "$(printf '15\torders.ts, readme.md\tbranch=ticket/15\tconflicts: orders.ts, readme.md')" ] || fail "overlap with conflicts: $got"
 got="$("$ticket" touching 12 ./cart.ts orders.ts other.ts)"
 [ "$got" = "$(printf '15\tcart.ts, orders.ts\tbase=main')" ] || fail "touching: $got"
 [ -z "$("$ticket" touching 15 other.ts)" ] || fail "touching a file nobody changes"
+# What the other worktree changes and has not committed yet counts too, edited or new; -C runs from a directory
+echo y >> .claude/worktrees/ticket-15/other.ts; echo z > .claude/worktrees/ticket-15/new.ts
+got="$(cd / && "$ticket" -C "$tmp/shop" touching 12 other.ts new.ts)"
+[ "$got" = "$(printf '15\tnew.ts, other.ts\tbase=main')" ] || fail "touching uncommitted work: $got"
+rm .claude/worktrees/ticket-15/other.ts .claude/worktrees/ticket-15/new.ts
 
 # A commit that is not on the ticket's branch (made in another checkout) is warned about
 stray="$(git commit-tree "HEAD^{tree}" -m stray)"

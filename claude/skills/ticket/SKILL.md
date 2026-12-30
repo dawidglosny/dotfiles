@@ -27,6 +27,12 @@ below it is called `ticket`. Run it by its full path. `ticket help` lists its co
 - Run `ticket` from the ticket's repository (its main checkout or your worktree), never from another directory: the
   tracker is the repository's. It refuses a ticket that was started in another repository with another tracker;
   then change to that repository, do not work around it.
+- Check once, after your first `cd` into the worktree (step 3), that the shell stays there: `git rev-parse
+  --show-toplevel` in a call of its own must print the worktree path. If it does not (a shell that goes back to its
+  start folder after every call, as a subagent's does), name the directory in every command that must run there,
+  for the whole run: `ticket -C <worktree> …`, `git -C <worktree> commit …` and `git -C <worktree> push …`, and
+  `gh … -R <owner>/<repo>` or `glab … -R <group>/<project>` (from `git remote get-url origin`); tests and lint as
+  `cd <worktree> && <command>`. Wherever the steps below say "on its own, from the worktree", this is the form.
 - Do every step yourself (worktree, commit, push, the draft MR, `ticket` commands); try it before saying it cannot
   be done. When the Bash sandbox blocks one, retrying it outside the sandbox is the user's call: tell them what
   failed and that `ticket sandbox`, run by them in their own terminal, adds what /ticket needs to their Claude Code
@@ -110,7 +116,8 @@ Look for work done on it before: `git log --oneline origin/<base> --grep=<id>` (
 url,state` or `glab mr list --source-branch <branch> --all`. If there is some, the ticket is a follow-up: what the description asked for is likely
 done, and what is left is in the comments newer than the last work on it: the latest of the last of those commits
 (`git log -1 --format=%cI`), the last commit of a ticket branch that is not merged, and the last `mr` or `comment`
-line of `ticket past` (its `ts`). Lead the
+line of `ticket past` (its `ts`). A comment that an earlier plan, note or comment in `ticket past` already
+answers is not new, whatever its date says (the tracker's clock may differ from yours). Lead the
 plan with them, the newest first, and check the rest of the ticket against the code only to say what is done.
 
 When `ticket branches <id>` shows a branch of the user's that step 3 continues and it is `dirty` or checked out in
@@ -207,16 +214,18 @@ continue the user's work).
 `ticket event <id> stage name=implement`
 
 - Follow the repository's conventions (CLAUDE.md, the code around the change).
-- Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`.
+- Small commits, each message ending with the `commit_ref`, e.g. `Translate the merge group label #12`. Before the
+  first one, look up the repository's rules for commit messages (CLAUDE.md, CONTRIBUTING, a commit-msg hook, the
+  recent `git log`): language, mood, prefix. Write the message in them, not in the ticket title's words.
   Commit with plain `git commit -m …` on its own, with the worktree as the working directory (a `cd <worktree>`
   in a call of its own before it), not `git -C … commit` and never after `cd … &&` (see step 6: only a command that
-  starts with `git commit` leaves the sandbox, where a hook running lint-staged or the linter may fail). Check once,
-  before the first commit, that the shell stays there: `git rev-parse --show-toplevel` in a call of its own must print
-  the worktree path. If it does not (a shell that goes back to its start folder after every call, as a subagent's
-  does), commit with `git -C <worktree> commit -m …` instead, every time. `ticket event <id> commit` warns when the
+  starts with `git commit` leaves the sandbox, where a hook running lint-staged or the linter may fail); in a shell
+  that does not keep its `cd` (Hard rules), `git -C <worktree> commit -m …`. `ticket event <id> commit` warns when the
   commit is not on the ticket's branch: then tell the user where it went and do not move it yourself. If a hook still fails only for the sandbox,
   say so with `ticket sandbox` (see above); never `--no-verify`.
-  After each: `ticket event <id> commit sha=<short sha> message="<subject>"`, and tell the user in a line or two
+  After each: `ticket event <id> commit sha=<short sha> message="<subject>"`. A commit that is not pushed yet may be
+  amended (a finding, a message that breaks the rules); log it again with the old sha: `ticket event <id> commit
+  sha=<new> replaces=<old> message="…"`. Never amend a pushed commit. Then tell the user in a line or two
   what changed where: `app/exports/order_csv.rb: prices with a decimal comma, through the locale helper`.
   They follow the work from these lines, without reading the diff.
 - Never commit changeset files (`.changeset/*.md`) or similar files in tool folders that only accompany the change,
@@ -229,7 +238,10 @@ continue the user's work).
 - Run the tests and the lint. Log every run:
   `ticket event <id> test command="<cmd>" result=pass|fail summary="<e.g. 41 passed, 2 failed: test_x, test_y>"`.
 - Repeat until they pass. Tests that already failed on the base branch: check that with a run on the base, log it
-  as `ticket event <id> note text="pre-existing failure: ..."` and tell the user.
+  as `ticket event <id> note text="pre-existing failure: ..."` and tell the user. A run whose only failures are
+  those is `result=pass known_fail="<test names>"`.
+- Once they pass, run `ticket overlap <id>`: an overlap that another ticket's agent found is logged on your ticket
+  too, but printed only to that agent. Handle each line as the overlap warning above says.
 
 ## 5. Review
 
@@ -237,7 +249,9 @@ continue the user's work).
 
 Start an independent reviewer: a subagent with a fresh context (general-purpose), not you. Give it the prompt in
 `reviewer.md` from this skill's directory, filled in with: the path of the ticket JSON (`ticket dir <id>` +
-`/ticket.json`), the acceptance criteria from the plan, the worktree path, the base branch, and the test command.
+`/ticket.json`), the acceptance criteria from the plan, the worktree path, the base branch, the test command, and
+the other open tickets that change the same files: the lines of `ticket overlap <id>` (with their branches), or
+"none".
 Do not give it your reasoning or your summary of the change: it judges the diff and the ticket on its own.
 
 For every finding it returns:
@@ -262,16 +276,17 @@ already (an earlier round, or the user's branch), there is none to open: ask abo
 and the comment carries that link. On a yes do all of it, below and
 in step 7, without asking again; on changes asked for, make them, commit and ask again. Log the question and the answer (`question`, `answer`).
 
-Run `ticket overlap <id>`: each line is another open ticket and the files both change, with `conflicts: <files>`
+Run `ticket overlap <id>`: each line is another open ticket, the files both change and its branch, with `conflicts: <files>`
 when the two branches would not merge cleanly. Tell the user (step 7): the merge order matters, and with conflicts
 the one merged second needs them resolved.
 
-Run the commit, the push and the `gh`/`glab` command each on its own, from the worktree as the working directory,
-never chained after `cd … &&`: the sandbox lets a command out only when every part of
+Run the commit, the push and the `gh`/`glab` command each on its own, from the worktree as the working directory
+(or naming it, in a shell that does not keep its `cd`: Hard rules), never chained after `cd … &&`: the sandbox lets a command out only when every part of
 it is allowed, so a chain stays inside even where the user allowed `git push` and `glab`. The same goes for
-`ticket` itself: run it alone, by its full path.
+`ticket` itself: run it alone, by its full path (with `-C <worktree>` where the shell does not keep its `cd`).
 
-Push: `git push -u origin <branch>`, in exactly this form. If a permission rule denies it, do not try another form:
+Push: `git push -u origin <branch>`, in exactly this form (`git -C <worktree> push -u origin <branch>` only in a shell
+that does not keep its `cd`). If a permission rule denies it, do not try another form:
 give the user one line, `! git -C <worktree> push -u origin <branch>`, and end your turn; the yes above still
 holds, so once the push is through (`git ls-remote origin <branch>` or their output shows your last commit) do the
 rest without asking again. If SSH refuses the key (`Permission denied (publickey)`), the key has a

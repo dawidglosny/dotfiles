@@ -108,9 +108,10 @@ def event_text(e):
     if kind == "branch":
         return e.get("name", "") + (" from " + e["base"] if e.get("base") else "")
     if kind == "commit":
-        return " ".join(x for x in (e.get("sha"), e.get("message")) if x)
+        return " ".join(x for x in (e.get("sha"), e.get("replaces") and f"(replaces {e['replaces']})", e.get("message")) if x)
     if kind == "test":
-        return f"{e.get('result', '')} · {e.get('command', '')}" + (f": {e['summary']}" if e.get("summary") else "")
+        return f"{e.get('result', '')} · {e.get('command', '')}" + (f": {e['summary']}" if e.get("summary") else "") \
+            + (f" (failed on the base too: {e['known_fail']})" if e.get("known_fail") else "")
     if kind == "review":
         return f"round {e.get('round', '?')} · {e.get('findings', '0')} findings"
     if kind == "finding":
@@ -651,6 +652,8 @@ def side_lines(t):
         lines.append([("[ok] " if ok else "[x]  ", "green" if ok else "red"), (f"$ {x.get('command', '')}", "hi")])
         if x.get("summary"):
             lines.append([("     " + x["summary"], "dim")])
+        if x.get("known_fail"):
+            lines.append([("     failed on the base too: " + x["known_fail"], "dim")])
     return lines
 
 
@@ -886,7 +889,7 @@ def visits(agent, now):
 
 def visit_note(v):
     """What happened in a stage, in a few words: ["1 commit", "2 tests"]."""
-    count = lambda kind: sum(e.get("type") == kind for e in v["events"])  # noqa: E731
+    count = lambda kind: sum(e.get("type") == kind and not e.get("replaces") for e in v["events"])  # noqa: E731
     return [f"{n} {word}{'s' if n > 1 else ''}" for word, n in
             ((w, count(w)) for w in ("question", "commit", "test", "finding")) if n]
 
