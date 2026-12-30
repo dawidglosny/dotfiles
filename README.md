@@ -66,6 +66,8 @@ does not use `sudo` but installs into the user directory instead: `~/.local` on 
 | `wezterm/` | `~/.config/wezterm` (symlink) | `%USERPROFILE%\.config\wezterm` (junction) |
 | `btop/themes/` | `~/.config/btop/themes` (symlink); `btop.conf` only gets `color_theme = "custom"` | (not linked) |
 | `claude/skills/ticket/` | `~/.claude/skills/ticket` (symlink) | `%USERPROFILE%\.claude\skills\ticket` (junction) |
+| `claude/skills/figma-build-component/` | `~/.claude/skills/figma-build-component` (symlink) | the same under `%USERPROFILE%` (junction) |
+| `claude/mcp/figma-components/` | built and registered in Claude Code, when it has a `.env` with your Figma token ([setup](claude/mcp/figma-components/README.md)) | the same |
 | Claude Code settings | added to `~/.claude/settings.json`: hooks reporting Claude's state to WezTerm (→ `wezterm/claude-notify.sh`) and the status line `claude/statusline.sh` (replaces an old `ccusage statusline`, keeps any other of your own); the other settings stay, with a `.bak-<date>` copy | the same, with `wezterm\claude-notify.ps1` and `claude\statusline.ps1` |
 
 They are links, so changes in the repo apply right away, without reinstalling. Existing configs are

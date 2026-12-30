@@ -5,7 +5,8 @@
 #   ticket -C <dir> <command>…            any command as if run from <dir> (for a shell that does not keep its cd)
 #   ticket start <tracker> <id>            fetch the ticket, save it and log "start"; prints the ticket JSON
 #   ticket event <id> <type> [key=value]…  append an event; type "stage" with name=<stage> also sets the stage
-#                                          (type "commit" with sha= warns when that commit is not on the ticket's branch)
+#                                          (type "commit" with sha= warns when that commit is not on the ticket's
+#                                          branch); <id>,<id>,… logs it on each of the tickets done on one branch
 #   ticket comment <id> <file>             post a comment to the ticket (the skill asks you first)
 #   ticket config                          this repository's /ticket configuration (lib/config.py: the repository's
 #                                          .claude/ticket.json over claude/ticket.local.json in the dotfiles)
@@ -22,24 +23,41 @@
 #   ticket handoff <id> [<file>]           with a file: a note for the agent that takes the ticket over (what you did,
 #                                          what is left); without: prints the note once, for /ticket, and logs it
 #   ticket handed <id> <pane> [k=v]…     the dashboard started an agent on it in that WezTerm pane: logs "start"
-#   ticket branches <id>                   branches that work on the ticket already (a name like feature/1234-x,
-#                                          1234-x, RM-1234, ticket/1234-…), one a line: <branch> TAB <local,remote>
-#                                          [TAB checkout=<path> [TAB dirty]]; dirty = that checkout has uncommitted
-#                                          changes. The main checkout's own state, when no branch matches:
-#                                          "(none)" TAB checkout=<path> [TAB dirty]
-#   ticket base <id>                       branches on origin of the tickets this one hangs on (its parent, related or
-#                                          mentioned tickets), one a line: <branch> TAB <relation> #<other id>; a
-#                                          fix for a feature that lives on its parent's branch goes there, not to main
+#   ticket news <id>                       fetch the ticket again: the comments and changes since it was last read
+#   ticket branches <id>                   branches that work on the ticket already (the id in the name: feature/1234-x,
+#                                          RM-1234, fix/1230-1234-x; the one its log names; the one in its worktree),
+#                                          one a line: <branch> TAB <local,remote> and what applies, TAB-separated:
+#                                            ahead=N, behind=N    against the same branch on origin
+#                                            tickets=<id>,<id>    the name carries several tickets
+#                                            maybe                the id is in the name, but not where one belongs
+#                                            no-commits           nothing beyond the base: not started, or merged
+#                                            on-top-of=<branch>   started from another branch that is not merged
+#                                            stash=N              stashes made on it
+#                                            checkout=<path>      then dirty (uncommitted changes), rebasing, or
+#                                                                 missing (the directory was deleted by hand)
+#                                          The main checkout, when it is on none of them but has work of its own:
+#                                          "(main checkout)" TAB on=<branch|detached> [TAB rebasing=<branch>]
+#                                          [TAB unpushed=N] [TAB dirty];
+#                                          when no branch matches: "(none)" TAB checkout=<path> and the same
+#   ticket base <id>                       where the change may go instead of the default base, one a line: the base of
+#                                          the earlier run (<branch> TAB "earlier run"), then branches on origin of the
+#                                          tickets this one hangs on (its parent, related or mentioned tickets:
+#                                          <branch> TAB <relation> #<other id>); a fix for a feature that lives on its
+#                                          parent's branch goes there. Marked when "gone from origin" or "nothing
+#                                          beyond <default base>" (merged)
 #   ticket touching <id> <file>…           other open tickets whose branches (or uncommitted worktrees) change these
 #                                          files already: <other id> TAB <files> TAB base=<their base>; for the plan
-#   ticket past <id>                       what earlier runs on the ticket decided (plan, answers, notes, branch, MR…):
-#                                          their events.jsonl lines from before the last start
+#   ticket past <id>                       what earlier runs on the ticket decided and did (stages, plan, answers,
+#                                          commits, findings, MR…): their events.jsonl lines from before the last
+#                                          start, the hand-over note, and what is new in the ticket since the last MR
 #   ticket show <id>                       the saved ticket JSON
 #   ticket dir <id>                        the ticket's state directory
 #   ticket list                            tickets of this repository with their stage
 #   ticket overlap [<id>]                  files that this ticket's branch shares with other open tickets; with an id:
 #                                          <other id> TAB <files> TAB branch=<theirs> [TAB conflicts: <files>] when the
-#                                          two would not merge
+#                                          two would not merge [TAB uncommitted] when one has changes not committed
+#                                          yet, which that does not see; first "(base)" TAB <base> TAB conflicts:
+#                                          <files>, gone, or "nothing beyond <default base>" (the base was merged)
 #   ticket sandbox                         add what /ticket needs to Claude Code's sandbox settings, after y in
 #                                          the terminal (the state directory, ticket, git push, gh, glab)
 #   ticket dash [--web [--port N]]         the dashboard of all tickets, in the terminal (dash/tui.py) or the browser
@@ -50,6 +68,9 @@
 #   events.jsonl  one JSON object per line: {"ts","repo","ticket","type",...}; read by the WezTerm tab and the dashboard
 #   stage         the current stage (intake, clarify, branch, implement, review, mr, done, blocked)
 #   overlap       "<other id><TAB><files>" lines: other open tickets whose branches change the same files
+#   handled.json  ticket.json as it was at the first start, then at the last MR: what is not in it is new for the next run
+#   ../root       the repository's main checkout; <repo> is its folder's name (name@parent for a second one)
+#   ../common     its .git directory: whose the name is
 #
 # Overlaps: after every commit, branch or stage event the branches of all open tickets of the repository (those whose
 # worktree still exists) are compared with `git diff --name-only`, uncommitted changes in their worktrees included.
@@ -69,21 +90,50 @@ TAB="$(printf '\t')"
 
 die() { printf 'ticket: %s\n' "$*" >&2; exit 1; }
 
-# The repository name, the same in every worktree (from the shared .git directory)
+# The repository's name in the state directory, the same in every worktree: the folder of its main checkout (of a bare
+# repository its own name, for a hidden one like proj/.bare the folder around it). When another repository that still
+# exists has that name already, "<name>@<parent folder>": two folders named "shop" must not share their tickets.
+# Worked out once, below: $REPO_NAME
+REPO_NAME=""
 repo_name() {
-  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || die "not in a git repository"
+  [ -n "$REPO_NAME" ] || die "not in a git repository"
+  printf '%s' "$REPO_NAME"
+}
+common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
+# The shared .git directory of the repository that has the name $1, or nothing when that is free or its owner is gone
+owner_of() {
+  owner="$(cat "$state_root/$1/common" 2>/dev/null || true)"
+  if [ -z "$owner" ]; then # a log from before that file: the main checkout is known
+    owner="$(cat "$state_root/$1/root" 2>/dev/null || true)"
+    if [ -n "$owner" ] && [ -d "$owner" ]; then owner="$(common_dir "$owner" || true)"; fi
+  fi
+  if [ -n "$owner" ] && [ -d "$owner" ]; then printf '%s' "$owner"; fi
+}
+find_repo_name() {
+  common="$(common_dir .)" || return 0
+  # The name it has already, also when the other repository of that name has gone since
+  key="$(grep -lxF -- "$common" "$state_root"/*/common 2>/dev/null | head -n 1 || true)"
+  if [ -n "$key" ]; then basename "$(dirname "$key")"; return; fi
   case "$common" in
-    */.git) basename "$(dirname "$common")" ;;
-    *) basename "$common" .git ;;
+    */.git | */.bare) home="$(dirname "$common")" ;;
+    *) home="${common%.git}" ;;
   esac
+  name="$(basename "$home")"
+  for key in "$name" "$name@$(basename "$(dirname "$home")")" "$name@$(printf '%s' "$common" | cksum | cut -d ' ' -f 1)"; do
+    owner="$(owner_of "$key")"
+    [ -n "$owner" ] && [ "$owner" != "$common" ] || break
+  done
+  printf '%s' "$key"
 }
 
-# The main worktree of the repository (where .claude/ticket.json lives), the same from every worktree
+# The main worktree of the repository (where .claude/ticket.json lives), the same from every worktree; of a submodule
+# its folder, of a bare repository that repository itself
 repo_root() {
-  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || die "not in a git repository"
+  common="$(common_dir .)" || die "not in a git repository"
+  work="$(git config -f "$common/config" core.worktree 2>/dev/null || true)"
   case "$common" in
     */.git) dirname "$common" ;;
-    *) git rev-parse --show-toplevel ;;
+    *) if [ -n "$work" ]; then (cd "$common" && cd "$work" && pwd -P); else printf '%s\n' "$common"; fi ;;
   esac
 }
 
@@ -101,7 +151,7 @@ CONFIG=""
 load_config() {
   py="$(find_python)"
   if [ -n "$py" ]; then
-    CONFIG="$("$py" "$here/lib/config.py")" || CONFIG="{}"
+    CONFIG="$(TICKET_REPO_NAME="$REPO_NAME" "$py" "$here/lib/config.py")" || CONFIG="{}"
   else
     CONFIG="$(cat "$(repo_root)/.claude/ticket.json" 2>/dev/null || echo '{}')"
   fi
@@ -149,34 +199,135 @@ run_adapter() {
   shift
   url="$(config_string redmine_url)"
   if [ -z "${REDMINE_URL:-}" ] && [ -n "$url" ]; then REDMINE_URL="$url"; export REDMINE_URL; fi
-  TICKET_CONFIG="$(repo_root)/.claude/ticket.json" sh "$script" "$@"
+  own="$(git rev-parse --show-toplevel 2>/dev/null || true)/.claude/ticket.json"
+  [ -f "$own" ] || own="$(repo_root)/.claude/ticket.json"
+  TICKET_CONFIG="$own" sh "$script" "$@"
 }
 
-# Remembers where the repository is, so the dashboard can ask its tracker for your tickets
+# Remembers where the repository is, so the dashboard can ask its tracker for your tickets, and takes its name in the
+# state directory: one started at the same moment may get there first, then this one has to have another. Before
+# ticket_dir, which uses that name.
 remember_root() {
-  mkdir -p "$state_root/$(repo_name)"
-  repo_root > "$state_root/$(repo_name)/root"
+  mine="$(common_dir .)"
+  for try in 1 2 3; do
+    mkdir -p "$state_root/$REPO_NAME"
+    claim="$state_root/$REPO_NAME/common"
+    if [ "$(owner_of "$REPO_NAME")" = "$mine" ] || [ -z "$(owner_of "$REPO_NAME")" ]; then
+      if [ -f "$claim" ] && [ ! -d "$(cat "$claim")" ]; then rm -f "${claim:?}"; fi # its owner is gone
+      (set -C; printf '%s\n' "$mine" > "$claim") 2>/dev/null || true
+    fi
+    [ "$(cat "$claim" 2>/dev/null)" != "$mine" ] || break
+    REPO_NAME="$(find_repo_name)"
+  done
+  repo_root > "$state_root/$REPO_NAME/root"
 }
 
-# Branches whose name carries the ticket id: branch_names <root> <id> <ref prefix>… The id as the first number of a
-# name part: after the start or a /, maybe after a word and - or _ (feature/1234-x, 1234-x, RM-1234, fix_1234);
-# not 12345, 51234 or hotfix/2026-1-1 for #1
-branch_names() {
-  r="$1" n="$2"
-  shift 2
-  git -C "$r" for-each-ref --format='%(refname)' "$@" \
-    | sed -e 's|^refs/heads/||' -e 's|^refs/remotes/origin/||' | grep -vx HEAD \
-    | grep -E "(^|/)([A-Za-z]+[-_])*$n([-_/]|\$)" | awk '!seen[$0]++' || true
+# The ticket ids in a branch name, for awk: the first run of numbers in a part of the name, after any words
+# (feature/1234-x, RM-1234, RM1234-x, oauth2-login-1234), and those that follow it (fix/201-202-cart, RM-201-RM-202).
+# Not a date or a version (hotfix/2026-1-1 is not #1, release/1.2 not #2), not the branches of bots and reverts, not
+# the -2 of a second round. ids(b, 1): only the first number of each part. mentions(b, id): the id of three digits or
+# more is somewhere else in the name (fix/404-page-1235, rm1235-x), which may be it or not.
+IDS_AWK='function mentions(b, id,   n, tok, k, t) {
+  if (length(id) < 3 || b ~ /^(dependabot|renovate)\// || b ~ /(^|\/)revert-[0-9]+-/) return 0
+  n = split(b, tok, /[-_+,\/]/)
+  for (k = 1; k <= n; k++) { t = tok[k]; sub(/^(#|[[:alpha:]][[:alpha:]]+)/, "", t); if (t == id) return 1 }
+  return 0
+}
+function ids(b, firsts,   n, parts, i, m, tok, k, t, first, word, out) {
+  if (b ~ /^(dependabot|renovate)\// || b ~ /(^|\/)revert-[0-9]+-/) return ""
+  n = split(b, parts, "/")
+  for (i = 1; i <= n; i++) {
+    m = split(parts[i], tok, /[-_+,]/); first = ""; word = ""
+    for (k = 1; k <= m; k++) {
+      t = tok[k]; sub(/^#/, "", t)
+      if (first == "" && t ~ /^[[:upper:]][[:upper:]]+[0-9][0-9]+$/) sub(/^[[:upper:]]+/, "", t)
+      if (t ~ /^[0-9]+$/) {
+        if (first == "") { first = t; word = (k > 1 ? tolower(tok[k - 1]) : "") }
+        else if (firsts || (length(t) < 3 && length(t) != length(first)) || (k == m && t ~ /^[2-9]$/)) break
+        out = out (out == "" ? "" : ",") t
+      } else if (first != "" && tolower(t) != word && t != "and") break
+    }
+  }
+  return out
+}'
+
+# Filters branch names on stdin: those that carry ticket $1
+with_id() {
+  case "$1" in
+    *[!0-9]*) grep -iE "(^|[-_/])$1([-_/]|\$)" || true ;;
+    *) awk -v id="$1" "$IDS_AWK"' index("," ids($0) ",", "," id ",")' ;;
+  esac
+}
+with_or_mentioning() { # those, and the ones that only may be about it
+  case "$1" in
+    *[!0-9]*) with_id "$1" ;;
+    *) awk -v id="$1" "$IDS_AWK"' index("," ids($0) ",", "," id ",") || mentions($0, id)' ;;
+  esac
+}
+# What the name of branch $1 says about ticket $2: tickets=<ids> when it carries more of them (numbers of the same
+# length, or tickets started here: in fix/1236-500-error 500 is no ticket), maybe when the id is not where it belongs
+name_says() {
+  case "$2" in *[!0-9]*) return 0 ;; esac
+  others="$(printf '%s\n' "$1" | awk "$IDS_AWK"' { print ids($0) }' | tr ',' '\n' | while IFS= read -r n; do
+    if [ "${#n}" = "${#2}" ] || [ -f "$state_root/$(repo_name)/$n/events.jsonl" ]; then printf '%s\n' "$n"; fi; done | awk 'NF && !seen[$0]++' | paste -sd, -)"
+  case ",$others," in
+    *",$2,"*) case "$others" in *,*) printf '\ttickets=%s' "$others"; return ;; esac ;;
+  esac
+  printf '%s\n' "$1" | awk -v id="$2" "$IDS_AWK"' index("," ids($0, 1) ",", "," id ",") { sure = 1 } END { if (!sure) printf "\tmaybe" }'
+}
+
+# Would merging $3 into $2 change nothing? Then all of it is there already (merged, also squashed), or it has no
+# commits of its own yet. In repository $1
+adds_nothing() {
+  merged="$(git -C "$1" merge-tree --write-tree "$2" "$3" 2>/dev/null)" && [ "$merged" = "$(git -C "$1" rev-parse "$2^{tree}")" ]
+}
+
+# Brings origin up to date: ORIGIN_HEADS has the branches it has now. A branch deleted there stays in
+# refs/remotes/origin until a prune, which is the user's to do, so ask origin itself. Without a connection the last
+# fetch counts, with a warning.
+ORIGIN_HEADS=""
+refresh_origin() {
+  git -C "$1" remote get-url origin >/dev/null 2>&1 || return 0
+  if git -C "$1" fetch -q origin 2>/dev/null && heads="$(git -C "$1" ls-remote --heads origin 2>/dev/null)"; then
+    ORIGIN_HEADS="$(printf '%s\n' "$heads" | sed 's|^.*refs/heads/||')"
+  else
+    echo "ticket: WARNING origin cannot be reached: its branches are as of the last fetch" >&2
+    ORIGIN_HEADS="$(git -C "$1" for-each-ref --format='%(refname)' refs/remotes/origin | sed 's|^refs/remotes/origin/||' | grep -vx HEAD || true)"
+  fi
+}
+on_origin() { printf '%s\n' "$ORIGIN_HEADS" | grep -qxF -- "$1"; }
+has_ref() { git -C "$1" rev-parse -q --verify "$2^{commit}" >/dev/null 2>&1; }
+
+# The default base branch: "base" in the configuration, else origin's default branch, else main or master
+default_base() {
+  b="$(config_string base)"
+  [ -n "$b" ] || b="$(git -C "$1" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
+  if [ -z "$b" ]; then
+    for b in main master develop main; do
+      if has_ref "$1" "refs/remotes/origin/$b" || has_ref "$1" "refs/heads/$b"; then break; fi
+    done
+  fi
+  printf '%s' "$b"
+}
+# The ref to compare with for base branch $2; the default base when it is gone (merged and deleted)
+base_ref() {
+  for b in "$2" "$(default_base "$1")"; do
+    [ -n "$b" ] || continue
+    for r in "refs/remotes/origin/$b" "refs/heads/$b"; do
+      if has_ref "$1" "$r"; then printf '%s' "$r"; return; fi
+    done
+  done
 }
 
 ticket_dir() {
-  case "$1" in '' | */* | *..*) die "invalid ticket id: $1" ;; esac
+  case "$1" in '' | *[!A-Za-z0-9_-]*) die "invalid ticket id: $1 (the number or key alone, without # or a URL)" ;; esac
   printf '%s/%s/%s' "$state_root" "$(repo_name)" "$1"
 }
 
-# JSON string escaping: backslash, quote, tab, CR, newlines
+# JSON string escaping: backslash, quote, tab, CR, newlines; colors of a terminal and other control characters go
 json_escape() {
-  printf '%s' "$1" | awk 'BEGIN { ORS = "" } {
+  printf '%s' "$1" | LC_ALL=C awk 'BEGIN { ORS = "" } {
+    gsub(/\033\[[0-9;?]*[A-Za-z]/, ""); gsub(/[\001-\010\013\014\016-\037]/, "")
     gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
     if (NR > 1) printf "\\n"
     print
@@ -187,7 +338,7 @@ json_escape() {
 # strings are escaped, so only a real key matches; the top-level ticket fields are the only "title" / "url" keys
 # in the adapters' shape.
 json_field() {
-  awk -v key="\"$2\":\"" 'BEGIN { RS = "\001" } {
+  LC_ALL=C awk -v key="\"$2\":\"" 'BEGIN { RS = "\001" } {
     i = index($0, key); if (!i) exit
     s = substr($0, i + length(key)); out = ""
     for (j = 1; j <= length(s); j++) {
@@ -221,49 +372,91 @@ write_pane() {
   if [ "${2:-}" != force ] && [ -f "$file" ] && [ "$(cut -f 1 "$file")" != "$id" ]; then return 0; fi
   overlaps="$(awk -F '\t' 'NR <= 3 { printf "%s#%s: %s", (NR > 1 ? "; " : ""), $1, $2 }' "$dir/overlap" 2>/dev/null || true)"
   mkdir -p "$pane_dir"
-  printf '%s\t%s\t%s\n' "$id" "$(cat "$dir/stage" 2>/dev/null || echo intake)" "$overlaps" > "$file.tmp"
-  mv -f "$file.tmp" "$file"
+  printf '%s\t%s\t%s\n' "$id" "$(cat "$dir/stage" 2>/dev/null || echo intake)" "$overlaps" > "$file.$$.tmp"
+  mv -f "$file.$$.tmp" "$file"
+  # The ticket moved here from another tab: that one no longer shows it
+  sed -n 's/.*"pane":"\([0-9][0-9]*\)".*/\1/p' "$dir/events.jsonl" | sort -u | while IFS= read -r before; do
+    [ "$before" != "$pane" ] && [ -f "$pane_dir/$before.ticket" ] || continue
+    if [ "$(cut -f 1 "$pane_dir/$before.ticket")" = "$id" ]; then rm -f "${pane_dir:?}/${before:?}.ticket"; fi
+  done
 }
 
-# Compares the branches of all open tickets of the repository, updates their overlap files and panes, logs overlaps
-# that are new on both tickets, and prints those of ticket $1 (the one the agent is working on)
-# Writes "<id> TAB <file>" lines to $1: the files each open ticket of the repository changes on its branch. Open = it
-# has a branch and its worktree still exists (it is removed after the merge).
+# The worktree of a ticket from its log, absolute (an older log may have it relative to the main checkout)
+worktree_of() {
+  p="$(last_field "$1" branch path)"
+  case "$p" in '' | /* | ?:*) ;; *) p="$(repo_root)/$p" ;; esac
+  printf '%s' "$p"
+}
+
+# The files two branches (or refs) would conflict in, one a line; nothing when they merge cleanly (git 2.38 or later)
+conflicting() {
+  git -c core.quotepath=off merge-tree --write-tree --name-only --no-messages "$1" "$2" 2>/dev/null | sed 1d || true
+}
+
+# Writes "<id> TAB <branch> TAB <file>" lines to $1: the files each open ticket of the repository changes on its
+# branch. Open = it has a branch and its worktree still exists (it is removed after the merge). A rename counts as
+# both names. What is in the base already (merged, also squashed) does not count.
 open_changes() {
   : > "$1"
   for d in "$state_root/$(repo_name)"/*/; do
     d="${d%/}"
     [ -f "$d/events.jsonl" ] || continue
     branch="$(last_field "$d" branch name)"
-    path="$(last_field "$d" branch path)"
-    base="$(last_field "$d" branch base)"
-    [ -n "$branch" ] && [ -d "$path" ] && git rev-parse -q --verify "refs/heads/$branch" >/dev/null || continue
-    ref="${base:-main}"
-    git rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null && ref="origin/$ref"
-    # Committed on the branch, plus what its worktree changes and has not committed yet (the other agent's edits)
-    { git diff --name-only "$ref...$branch"; git -C "$path" diff --name-only HEAD
-      git -C "$path" ls-files --others --exclude-standard; } 2>/dev/null | sort -u | sed "s|^|$(basename "$d")$TAB|" >> "$1" || true
+    path="$(worktree_of "$d")"
+    [ -n "$branch" ] && [ -d "$path" ] && has_ref . "refs/heads/$branch" || continue
+    ref="$(base_ref . "$(last_field "$d" branch base)")"
+    { if [ -n "$ref" ] && ! adds_nothing . "$ref" "$branch"; then
+        git -c core.quotepath=off diff --no-renames --name-only "$ref...$branch"
+      fi
+      # plus what its worktree changes and has not committed yet (the other agent's edits); not when the worktree went
+      # on to another branch, nor in the middle of a merge (those are the changes of the others)
+      if [ "$(git -C "$path" symbolic-ref -q --short HEAD)" = "$branch" ] && ! git -C "$path" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+        git -C "$path" -c core.quotepath=off diff --no-renames --name-only HEAD
+        git -C "$path" -c core.quotepath=off ls-files --others --exclude-standard
+      fi
+    } 2>/dev/null | sort -u | awk -v id="$(basename "$d")" -v b="$branch" '{ print id "\t" b "\t" $0 }' >> "$1" || true
   done
 }
 
+# One process at a time works out the overlaps, or two would log the same one twice. A lock left behind (killed)
+# is ignored after a minute, and after ten seconds of waiting the work goes on without it.
+lock_overlaps() {
+  lock="$1/.lock" tries=0
+  until mkdir "$lock" 2>/dev/null; do
+    if [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$lock" 2>/dev/null || true; fi
+    tries=$((tries + 1))
+    if [ "$tries" -ge 100 ]; then lock=""; return 0; fi # not ours to release
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+}
+unlock_overlaps() { trap - EXIT; [ -z "$lock" ] || rmdir "$lock" 2>/dev/null || true; }
+
+# Compares the branches of all open tickets of the repository, updates their overlap files and panes, logs overlaps
+# that are new on both tickets, and prints those of ticket $1 (the one the agent is working on). Tickets done
+# together on one branch do not overlap.
 refresh_overlaps() {
   current="${1:-}"
   root="$state_root/$(repo_name)"
   [ -d "$root" ] || return 0
+  [ -n "$CONFIG" ] || load_config
+  lock_overlaps "$root"
   changes="$root/.changes.$$" # in the state directory, not mktemp: a sandbox may allow only this directory
   open_changes "$changes"
-  # "<id> TAB <file>" lines -> "<id> TAB <other id> TAB <file, file>" for every pair sharing files
+  # "<id> TAB <branch> TAB <file>" lines -> "<id> TAB <other id> TAB <file, file>" for every pair sharing files
   pairs="$(awk -F '\t' '
-    { owners[$2] = owners[$2] SUBSEP $1; ids[$1] = 1 }
+    { owners[$3] = owners[$3] SUBSEP $1; branch[$1] = $2 }
     END {
       for (f in owners) {
         n = split(substr(owners[f], 2), who, SUBSEP)
         for (i = 1; i <= n; i++) for (j = 1; j <= n; j++)
-          if (who[i] != who[j]) shared[who[i] SUBSEP who[j]] = shared[who[i] SUBSEP who[j]] (shared[who[i] SUBSEP who[j]] == "" ? "" : ", ") f
+          if (who[i] != who[j] && branch[who[i]] != branch[who[j]])
+            print who[i] "\t" who[j] "\t" f
       }
-      for (k in shared) { split(k, ab, SUBSEP); print ab[1] "\t" ab[2] "\t" shared[k] }
-    }' "$changes" | sort)"
-  rm -f "$changes"
+    }' "$changes" | sort | awk -F '\t' '
+    { k = $1 "\t" $2; if (k != last) { if (NR > 1) print last "\t" files; files = $3; last = k } else files = files ", " $3 }
+    END { if (NR) print last "\t" files }')"
+  rm -f "${changes:?}"
   for d in "$root"/*/; do
     d="${d%/}"
     [ -f "$d/events.jsonl" ] || continue
@@ -271,16 +464,20 @@ refresh_overlaps() {
     new="$(printf '%s\n' "$pairs" | awk -F '\t' -v id="$id" '$1 == id { print $2 "\t" $3 }')"
     old="$(cat "$d/overlap" 2>/dev/null || true)"
     [ "$new" = "$old" ] && continue
-    if [ -n "$new" ]; then printf '%s\n' "$new" > "$d/overlap"; else rm -f "$d/overlap"; fi
+    if [ -n "$new" ]; then printf '%s\n' "$new" > "$d/overlap"; else rm -f "${d:?}/overlap"; fi
     printf '%s\n' "$new" | while IFS="$TAB" read -r other files; do
       [ -n "$other" ] || continue
-      printf '%s\n' "$old" | grep -q "^$other$TAB" && continue
+      # Known already, unless files joined it
+      known="$(printf '%s\n' "$old" | awk -F '\t' -v o="$other" '$1 == o { print $2 }')"
+      if [ -n "$known" ] && [ -z "$(printf '%s\n%s\n' "$known" "$files" | awk '{ n = split($0, f, ", ")
+          for (i = 1; i <= n; i++) if (NR == 1) seen[f[i]] = 1; else if (!(f[i] in seen)) print f[i] }')" ]; then continue; fi
       log_event "$d" "$id" overlap with="$other" files="$files"
       [ "$id" = "$current" ] || continue
       printf 'ticket: WARNING ticket %s and ticket %s change the same files: %s. Re-read them before editing; mention it in the PR/MR.\n' "$id" "$other" "$files"
     done
     write_pane "$d"
   done
+  unlock_overlaps
 }
 
 # Appends {"ts","repo","ticket","type", key: value…} to events.jsonl
@@ -299,7 +496,10 @@ log_event() {
       *:) key="${key%:}" ;; # key:=value, the value is already JSON-escaped
       *) value="$(json_escape "$value")" ;;
     esac
-    case "$key" in '' | *[!A-Za-z0-9_]*) die "invalid key: $key" ;; esac
+    case "$key" in
+      '' | *[!A-Za-z0-9_]*) die "invalid key: $key" ;;
+      ts | repo | ticket | type | pane) die "the key $key is set by ticket itself: use another name" ;;
+    esac
     line="$line,\"$key\":\"$value\""
   done
   # The Claude Code session, so the dashboard can open the conversation again after its tab was closed
@@ -308,6 +508,8 @@ log_event() {
     *) [ "$type" = overlap ] || line="$line,\"session\":\"$CLAUDE_CODE_SESSION_ID\"" ;;
   esac
   mkdir -p "$dir"
+  # A line cut off (a full disk, a killed process) must not swallow this one
+  if [ -s "$dir/events.jsonl" ] && [ -n "$(tail -c 1 "$dir/events.jsonl")" ]; then line="$(printf '\n%s' "$line")"; fi
   printf '%s}\n' "$line" >> "$dir/events.jsonl"
 }
 
@@ -350,6 +552,7 @@ if [ "${1:-}" = -C ]; then
   cd "$2" || die "no such directory: $2"
   shift 2
 fi
+REPO_NAME="$(find_repo_name)"
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
@@ -357,12 +560,17 @@ case "$cmd" in
     [ $# -eq 2 ] || die "usage: ticket start <tracker> <id>"
     tracker="$1" id="$2"
     adapter "$tracker" >/dev/null
+    ticket_dir "$id" >/dev/null
+    remember_root
     load_config
     dir="$(ticket_dir "$id")"
+    # Fetched first: a directory left by a failed start would take events of a ticket started elsewhere
+    fetched="$state_root/$(repo_name)/.start.$$"
+    run_adapter "$tracker" get "$id" > "$fetched" || { rm -f "${fetched:?}"; die "could not fetch ticket $id from $tracker"; }
     mkdir -p "$dir"
-    remember_root
-    run_adapter "$tracker" get "$id" > "$dir/ticket.json.tmp" || { rm -f "$dir/ticket.json.tmp"; die "could not fetch ticket $id from $tracker"; }
-    mv -f "$dir/ticket.json.tmp" "$dir/ticket.json"
+    mv -f "$fetched" "$dir/ticket.json"
+    # What the first run read, so that the next one knows what is new also when this one never gets to an MR
+    [ -f "$dir/handled.json" ] || cp "$dir/ticket.json" "$dir/handled.json"
     printf '%s\n' "$tracker" > "$dir/tracker"
     log_event "$dir" "$id" start tracker="$tracker" \
       title:="$(json_field "$dir/ticket.json" title)" url:="$(json_field "$dir/ticket.json" url)"
@@ -376,13 +584,42 @@ case "$cmd" in
     [ $# -ge 2 ] || die "usage: ticket event <id> <type> [key=value]..."
     id="$1" type="$2"
     shift 2
+    case "$id" in
+      *,*) # tickets done together on one branch: the same event on each
+        printf '%s\n' "$id" | tr ',' '\n' | while IFS= read -r one; do
+          [ -z "$one" ] || sh "$0" event "$one" "$type" "$@" || exit 1
+        done
+        exit
+        ;;
+    esac
     dir="$(ticket_dir "$id")"
-    if [ ! -d "$dir" ]; then
+    if [ ! -f "$dir/events.jsonl" ]; then
       elsewhere="$(started_elsewhere "$id" | paste -sd, - | sed 's/,/, /g')"
+      if [ -n "$elsewhere" ] && [ "${elsewhere#*, }" = "$elsewhere" ] && [ ! -d "$elsewhere" ] && [ "${elsewhere#/}" != "$elsewhere" ]; then
+        old="$(grep -lxF -- "$elsewhere" "$state_root"/*/root | head -n 1)"
+        die "ticket $id was started in $elsewhere, a folder that is gone. If this repository is it, renamed or moved, the user can bring its log along: mv '$(dirname "$old")/$id' '$state_root/$(repo_name)/'"
+      fi
       [ -z "$elsewhere" ] || die "ticket $id was started in $elsewhere, not in $(repo_root): run ticket from there (or its worktree)"
       die "ticket $id was not started (ticket start <tracker> $id)"
     fi
+    if [ "$type" = branch ]; then # an absolute worktree path: overlaps are looked for from other directories
+      for pair in "$@"; do
+        shift
+        case "$pair" in
+          path=/* | path=?:* | path=) ;;
+          path=*) p="${pair#path=}"
+            [ -d "$p" ] || p="$(repo_root)/$p"
+            if [ -d "$p" ]; then p="$(cd "$p" && pwd -P)"; fi
+            pair="path=$p" ;;
+        esac
+        set -- "$@" "$pair"
+      done
+    fi
     log_event "$dir" "$id" "$type" "$@"
+    # What the run has read of the ticket: later comments are the news of the next one (ticket past, ticket news)
+    case "$type $*" in
+      "mr "* | "stage "*name=done*) if [ -f "$dir/ticket.json" ]; then cp "$dir/ticket.json" "$dir/handled.json"; fi ;;
+    esac
     if [ "$type" = stage ]; then
       for pair in "$@"; do
         case "$pair" in name=*) printf '%s\n' "${pair#name=}" > "$dir/stage" ;; esac
@@ -392,7 +629,15 @@ case "$cmd" in
     if [ "$type" = commit ]; then
       # A commit made in the wrong checkout (a shell that went back to its start folder) is not on the ticket's branch
       sha="" branch="$(last_field "$dir" branch name)"
-      for pair in "$@"; do case "$pair" in sha=*) sha="${pair#sha=}" ;; esac; done
+      for pair in "$@"; do
+        case "$pair" in
+          sha=*) sha="${pair#sha=}" ;;
+          replaces=*)
+            if [ -n "$(git branch -r --contains "${pair#replaces=}" 2>/dev/null)" ]; then
+              printf 'ticket: WARNING commit %s is on origin already: amending it means a push that is refused. Go back to it (git reset --soft %s) and commit the change as a new one.\n' "${pair#replaces=}" "${pair#replaces=}"
+            fi ;;
+        esac
+      done
       if [ -n "$sha" ] && [ -n "$branch" ] && git rev-parse -q --verify "refs/heads/$branch" >/dev/null \
         && git rev-parse -q --verify "$sha^{commit}" >/dev/null \
         && ! git merge-base --is-ancestor "$sha" "refs/heads/$branch" 2>/dev/null; then
@@ -403,22 +648,40 @@ case "$cmd" in
     case "$type" in commit | branch | stage) refresh_overlaps "$id" ;; esac
     ;;
   overlap)
-    refresh_overlaps >/dev/null
+    load_config
     if [ $# -eq 1 ]; then
-      mine="$(last_field "$(ticket_dir "$1")" branch name)"
-      { cat "$(ticket_dir "$1")/overlap" 2>/dev/null || true; } | while IFS="$TAB" read -r other files; do
-        theirs="$(last_field "$(ticket_dir "$other")" branch name)"
-        # Would the two branches merge cleanly? (git merge-tree --write-tree: git 2.38 or later)
-        conflicts="$(git merge-tree --write-tree --name-only --no-messages "$mine" "$theirs" 2>/dev/null | sed 1d | paste -sd, - | sed 's/,/, /g' || true)"
-        if [ -n "$conflicts" ]; then
-          printf '%s\t%s\tbranch=%s\tconflicts: %s\n' "$other" "$files" "$theirs" "$conflicts"
-        else
-          printf '%s\t%s\tbranch=%s\n' "$other" "$files" "$theirs"
+      refresh_origin "$(repo_root)"
+      refresh_overlaps >/dev/null
+      dir="$(ticket_dir "$1")" # after it: logging an overlap sets dir too
+      mine="$(last_field "$dir" branch name)" base="$(last_field "$dir" branch base)" wt="$(worktree_of "$dir")"
+      uncommitted() { [ -d "$1" ] && [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ]; }
+      changes="$state_root/$(repo_name)/.changes.$$"
+      open_changes "$changes"
+      if [ -n "$mine" ] && has_ref . "refs/heads/$mine"; then
+        # The base itself: another fix may have been merged into it since, or it is gone
+        if [ -n "$base" ] && [ -n "$ORIGIN_HEADS" ] && ! on_origin "$base"; then printf '(base)\t%s\tgone\n' "$base"; fi
+        ref="$(base_ref . "$base")"
+        default="$(default_base .)"
+        if [ -n "$base" ] && [ "$base" != "$default" ] && [ "${ref#refs/*/}" = "origin/$base" ] && adds_nothing . "$(base_ref . "$default")" "$ref"; then
+          printf '(base)\t%s\tnothing beyond %s\n' "$base" "$default"
         fi
+        clash="$(conflicting "$ref" "$mine" | paste -sd, - | sed 's/,/, /g')"
+        if [ -n "$clash" ]; then printf '(base)\t%s\tconflicts: %s\n' "${ref#refs/*/}" "$clash"; fi
+      fi
+      { cat "$dir/overlap" 2>/dev/null || true; } | while IFS="$TAB" read -r other files; do
+        theirs="$(last_field "$(ticket_dir "$other")" branch name)"
+        # Would the two branches merge cleanly? Only files one of them changes: their bases may conflict elsewhere
+        conflicts="$(conflicting "$mine" "$theirs" | awk -F '\t' -v a="$1" -v b="$other" '
+          NR == FNR { if ($1 == a || $1 == b) changed[$3] = 1; next } $0 in changed' "$changes" - | paste -sd, - | sed 's/,/, /g')"
+        note=""
+        if uncommitted "$wt" || uncommitted "$(worktree_of "$(ticket_dir "$other")")"; then note="${TAB}uncommitted"; fi
+        printf '%s\t%s\tbranch=%s%s%s\n' "$other" "$files" "$theirs" "${conflicts:+${TAB}conflicts: $conflicts}" "$note"
       done
+      rm -f "${changes:?}"
     else
+      refresh_overlaps >/dev/null
       for f in "$state_root/$(repo_name)"/*/overlap; do
-        [ -f "$f" ] && sed "s|^|$(basename "$(dirname "$f")") <-> |" "$f"
+        if [ -f "$f" ]; then sed "s|^|$(basename "$(dirname "$f")") <-> |" "$f"; fi
       done
     fi
     ;;
@@ -429,33 +692,56 @@ case "$cmd" in
     shift
     root="$state_root/$(repo_name)"
     [ -d "$root" ] || exit 0
+    load_config
     changes="$root/.changes.$$"
     open_changes "$changes"
+    top="$(git rev-parse --show-toplevel 2>/dev/null || true)" wt="$(worktree_of "$(ticket_dir "$id")")"
     for f in "$@"; do
-      awk -F '\t' -v f="${f#./}" -v me="$id" '$1 != me && $2 == f' "$changes"
+      for p in "$wt" "$top" "$(repo_root)"; do [ -z "$p" ] || f="${f#"$p"/}"; done
+      f="${f#./}" me="$id" mine="$(last_field "$(ticket_dir "$id")" branch name)" \
+        awk -F '\t' '$1 != ENVIRON["me"] && $2 != ENVIRON["mine"] && $3 == ENVIRON["f"] { print $1 "\t" $3 }' "$changes"
     done | sort -u | awk -F '\t' '{ files[$1] = files[$1] (files[$1] == "" ? "" : ", ") $2 } END { for (o in files) print o "\t" files[o] }' \
       | sort | while IFS="$TAB" read -r other files; do
           printf '%s\t%s\tbase=%s\n' "$other" "$files" "$(last_field "$root/$other" branch base)"
         done
-    rm -f "$changes"
+    rm -f "${changes:?}"
     ;;
   past)
-    # What earlier runs on the ticket decided: their plan, answers, notes, branch, MR, comments and statuses, from
-    # the log before the last start
+    # What earlier runs on the ticket decided and did, from the log before the last start: where they stopped (the
+    # last stage), their plan, answers, commits, tests, findings, MR… Then the whole hand-over note they read, and
+    # what is new in the ticket since the last MR
     [ $# -eq 1 ] || die "usage: ticket past <id>"
     log="$(ticket_dir "$1")/events.jsonl"
     [ -f "$log" ] || exit 0
     awk '{ line[NR] = $0 } /"type":"start"/ { last = NR }
-      END { for (i = 1; i < last; i++) if (line[i] ~ /"type":"(plan|question|answer|note|handoff|branch|mr|comment|status|finding_answer)"/ || line[i] ~ /"name":"blocked"/) print line[i] }' "$log"
+      END { for (i = 1; i < last; i++) if (line[i] !~ /"type":"stage","name":"intake"/ && line[i] ~ /"type":"(stage|plan|question|answer|note|branch|commit|test|review|finding|finding_answer|mr|comment|status)"/) print line[i] }' "$log"
+    dir="$(dirname "$log")"
+    if [ -f "$dir/handoff.read.md" ]; then printf '{"type":"handoff","text":"%s"}\n' "$(json_escape "$(cat "$dir/handoff.read.md")")"; fi
+    py="$(find_python)"
+    if [ -n "$py" ] && [ -f "$dir/handled.json" ]; then "$py" "$here/lib/news.py" "$dir/handled.json" "$dir/ticket.json" "$log"; fi
+    ;;
+  news)
+    # Before the PR/MR: what changed in the ticket since it was read, and from now on that counts as read
+    [ $# -eq 1 ] || die "usage: ticket news <id>"
+    dir="$(ticket_dir "$1")"
+    [ -f "$dir/ticket.json" ] || die "ticket $1 is not started (ticket start first)"
+    py="$(find_python)"
+    [ -n "$py" ] || die "ticket news needs Python 3; read the ticket again: ticket view $1"
+    load_config
+    fetched="$dir/ticket.json.$$"
+    run_adapter "$(ticket_tracker "$1")" get "$1" > "$fetched" || { rm -f "${fetched:?}"; die "could not read ticket $1 again"; }
+    "$py" "$here/lib/news.py" "$dir/ticket.json" "$fetched" "$dir/events.jsonl"
+    mv -f "$fetched" "$dir/ticket.json"
     ;;
   comment)
     [ $# -eq 2 ] || die "usage: ticket comment <id> <file>"
     [ -f "$2" ] || die "no such file: $2"
+    grep -q '[^[:space:]]' "$2" || die "the comment in $2 is empty"
     load_config
     dir="$(ticket_dir "$1")"
     tracker="$(ticket_tracker "$1")"
     run_adapter "$tracker" comment "$1" "$2"
-    if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" comment file="$2"; fi
+    if [ -f "$dir/events.jsonl" ]; then log_event "$dir" "$1" comment file="$2" text="$(cat "$2")"; fi
     printf 'ticket: comment posted to #%s\n' "$1"
     ;;
   mine)
@@ -518,6 +804,8 @@ case "$cmd" in
     dir="$(ticket_dir "$1")"
     if [ $# -eq 2 ]; then
       [ -f "$2" ] || die "no such file: $2"
+      remember_root
+      dir="$(ticket_dir "$1")"
       mkdir -p "$dir"
       cp "$2" "$dir/handoff.md"
       printf 'ticket: a note for the agent on #%s\n' "$1"
@@ -535,10 +823,11 @@ case "$cmd" in
     id="$1" pane="$2"
     shift 2
     case "$pane" in '' | *[!0-9]*) die "invalid pane: $pane" ;; esac
+    ticket_dir "$id" >/dev/null
+    remember_root
     dir="$(ticket_dir "$id")"
     mkdir -p "$dir"
-    remember_root
-    [ -f "$dir/stage" ] || printf 'intake\n' > "$dir/stage"
+    case "$(cat "$dir/stage" 2>/dev/null || true)" in '' | done) printf 'intake\n' > "$dir/stage" ;; esac # a new round
     WEZTERM_PANE="$pane"
     CLAUDE_CODE_SESSION_ID="" # the agent's comes as session=…, not the one this runs in
     log_event "$dir" "$id" start by=dashboard "$@"
@@ -558,52 +847,127 @@ case "$cmd" in
     [ $# -eq 1 ] || die "usage: ticket base <id>"
     dir="$(ticket_dir "$1")"
     [ -f "$dir/ticket.json" ] || die "ticket $1 is not started (ticket start first)"
+    root="$(repo_root)"
+    load_config
+    default="$(default_base "$root")"
+    refresh_origin "$root"
+    beyond() { # nothing on branch $1 that the default base does not have: merged, or no commits yet
+      ref="$(base_ref "$root" "$default")"
+      [ -n "$ref" ] && adds_nothing "$root" "$ref" "refs/remotes/origin/$1" \
+        && printf '\tnothing beyond %s' "$default"
+      return 0
+    }
+    # The base of the earlier run, unless it is the default one
+    before="$(last_field "$dir" branch base)"
+    if [ -n "$before" ] && [ "$before" != "$default" ]; then
+      if on_origin "$before"; then printf '%s\tearlier run%s\n' "$before" "$(beyond "$before")"
+      else printf '%s\tearlier run\tgone from origin\n' "$before"; fi
+    fi
     py="$(find_python)"
     [ -n "$py" ] || exit 0
-    root="$(repo_root)"
-    git -C "$root" fetch -q origin 2>/dev/null || true
-    # The tickets this one hangs on (its parent first), as the adapter saved them under "related"
+    # The tickets this one hangs on (its parent first), as the adapter saved them under "related". Not the branches
+    # that carry this ticket's own id too: those are its work, not its base (ticket branches)
     "$py" -c 'import json, sys
 for r in json.load(open(sys.argv[1], encoding="utf-8")).get("related") or []:
     i = str(r.get("id", ""))
     if i.isalnum(): print(i, r.get("relation") or "related")' "$dir/ticket.json" \
       | while read -r other relation; do
           [ "$other" = "$1" ] && continue
-          branch_names "$root" "$other" refs/remotes/origin | while IFS= read -r b; do
-            printf '%s\t%s #%s\n' "$b" "$relation" "$other"
+          own="$(printf '%s\n' "$ORIGIN_HEADS" | with_id "$1")"
+          printf '%s\n' "$ORIGIN_HEADS" | with_id "$other" | while IFS= read -r b; do
+            if [ "$b" = "$before" ] || printf '%s\n' "$own" | grep -qxF -- "$b"; then continue; fi
+            printf '%s\t%s #%s%s\n' "$b" "$relation" "$other" "$(beyond "$b")"
           done
         done | awk -F '\t' '!seen[$1]++'
     ;;
   branches)
     [ $# -eq 1 ] || die "usage: ticket branches <id>"
-    case "$1" in '' | *[!A-Za-z0-9_-]*) die "invalid ticket id: $1" ;; esac
+    dir="$(ticket_dir "$1")"
     root="$(repo_root)"
-    git -C "$root" fetch -q origin 2>/dev/null || true
-    names="$(branch_names "$root" "$1" refs/heads refs/remotes/origin)"
+    load_config
+    refresh_origin "$root"
     trees="$(git -C "$root" worktree list --porcelain)"
+    paths="$(printf '%s\n' "$trees" | sed -n 's/^worktree //p')"
     checkout_of() { # the worktree that has the branch checked out, if any
       printf '%s\n' "$trees" | awk -v b="refs/heads/$1" '/^worktree /{p=substr($0,10)} $0=="branch " b{print p; exit}'
+    }
+    rebased_in() { # the worktree where the branch is being rebased (its HEAD is detached until that ends)
+      printf '%s\n' "$paths" | while IFS= read -r p; do
+        [ -d "$p" ] || continue
+        for kind in rebase-merge rebase-apply; do
+          f="$(git -C "$p" rev-parse --path-format=absolute --git-path "$kind/head-name" 2>/dev/null || true)"
+          if [ -f "$f" ] && [ "$(cat "$f")" = "refs/heads/$1" ]; then printf '%s' "$p"; exit; fi
+        done
+      done
     }
     # Uncommitted changes, apart from the ticket worktrees under .claude/worktrees/ (untracked until excluded)
     dirty_of() {
       [ -n "$(git -C "$1" status --porcelain -- . ':(exclude).claude/worktrees' 2>/dev/null)" ] && printf '\tdirty'
       return 0
     }
+    # Commits in the main checkout that are on no branch of origin
+    unpushed_of() {
+      [ -n "$ORIGIN_HEADS" ] || return 0
+      n="$(git -C "$1" rev-list --count HEAD --not --remotes=origin 2>/dev/null || echo 0)"
+      [ "$n" = 0 ] || printf '\tunpushed=%s' "$n"
+    }
+    on="$(git -C "$root" symbolic-ref -q --short HEAD || true)"
+    logged="$(last_field "$dir" branch name)"
+    own="$(printf '%s\n' "$trees" | awk -v w="/.claude/worktrees/ticket-$1" '/^worktree /{p=$0} /^branch refs\/heads\// && substr(p, length(p)-length(w)+1)==w {print substr($0,19)}')"
+    # By name, on origin or here; plus the branch the log names and the one in the ticket's worktree, whatever they are called
+    names="$({ { git -C "$root" for-each-ref --format='%(refname)' refs/heads | sed 's|^refs/heads/||'; printf '%s\n' "$ORIGIN_HEADS"; } | with_or_mentioning "$1"
+      if [ -n "$logged" ] && { has_ref "$root" "refs/heads/$logged" || on_origin "$logged"; }; then printf '%s\n' "$logged"; fi
+      if [ -n "$own" ]; then printf '%s\n' "$own"; fi; } | awk 'NF && !seen[$0]++')"
+    # The branch being rebased in the main checkout: its work is that branch's
+    busy="$(for kind in rebase-merge rebase-apply; do cat "$(git -C "$root" rev-parse --path-format=absolute --git-path "$kind/head-name")" 2>/dev/null || true; done | sed 's|^refs/heads/||')"
     if [ -z "$names" ]; then
-      printf '(none)\tcheckout=%s%s\n' "$root" "$(dirty_of "$root")"
+      printf '(none)\tcheckout=%s%s%s%s\n' "$root" "$([ -n "$on" ] || printf '\t%s' "${busy:+rebasing=}${busy:-detached}")" "$(unpushed_of "$root")" "$(dirty_of "$root")"
       exit 0
     fi
     printf '%s\n' "$names" | while IFS= read -r b; do
-      where=""
-      git -C "$root" show-ref -q --verify "refs/heads/$b" && where="local"
-      git -C "$root" show-ref -q --verify "refs/remotes/origin/$b" && where="${where:+$where,}remote"
-      path="$(checkout_of "$b")"
-      if [ -n "$path" ]; then
-        printf '%s\t%s\tcheckout=%s%s\n' "$b" "$where" "$path" "$(dirty_of "$path")"
-      else
-        printf '%s\t%s\n' "$b" "$where"
+      here_ref="refs/heads/$b" there="refs/remotes/origin/$b" where="" refs="" more=""
+      if has_ref "$root" "$here_ref"; then where="local" refs="$here_ref"; fi
+      if on_origin "$b"; then where="${where:+$where,}remote" refs="$refs $there"; fi
+      if [ "$where" = local,remote ]; then
+        counts="$(git -C "$root" rev-list --left-right --count "$here_ref...$there")"
+        ahead="${counts%%[!0-9]*}" behind="${counts##*[!0-9]}"
+        [ "$ahead" = 0 ] || more="$more${TAB}ahead=$ahead"
+        [ "$behind" = 0 ] || more="$more${TAB}behind=$behind"
       fi
+      case "$b" in "$logged" | "$own") ;; *) more="$more$(name_says "$b" "$1")" ;; esac
+      base=""
+      [ "$b" != "$logged" ] || base="$(last_field "$dir" branch base)"
+      ref="$(base_ref "$root" "$base")"
+      if [ -n "$ref" ]; then
+        # shellcheck disable=SC2086 # one or two refs
+        [ "$(git -C "$root" rev-list --count $refs --not "$ref")" != 0 ] || more="$more${TAB}no-commits"
+        # Started from another branch that is not merged: its commits would go into the PR/MR too
+        tip="${refs# }"
+        under="$(git -C "$root" for-each-ref --format='%(refname)' --merged "${tip%% *}" --no-merged "$ref" refs/remotes/origin 2>/dev/null \
+          | while IFS= read -r r; do
+              o="${r#refs/remotes/origin/}"
+              [ "$o" != "$b" ] && [ "$o" != HEAD ] && on_origin "$o" && [ -z "$(printf '%s\n' "$o" | with_id "$1")" ] || continue
+              if adds_nothing "$root" "$ref" "$r"; then continue; fi
+              printf '%s %s\n' "$(git -C "$root" rev-list --count "$r" --not "$ref")" "$o"
+            done | sort -rn | sed -n '1s/^[0-9]* //p')"
+        [ -z "$under" ] || more="$more${TAB}on-top-of=$under"
+      fi
+      kept="$(git -C "$root" stash list 2>/dev/null | grep -cE "^stash@\{[0-9]+\}: (WIP on|On) $(printf '%s' "$b" | sed 's/[][().*+?^$|{}\\]/\\&/g'):" || true)"
+      [ "${kept:-0}" = 0 ] || more="$more${TAB}stash=$kept"
+      path="$(checkout_of "$b")"
+      if [ -n "$path" ] && [ ! -d "$path" ]; then more="$more${TAB}checkout=$path${TAB}missing"
+      elif [ -n "$path" ]; then more="$more${TAB}checkout=$path$(dirty_of "$path")"
+      else
+        path="$(rebased_in "$b")"
+        [ -z "$path" ] || more="$more${TAB}checkout=$path${TAB}rebasing"
+      fi
+      printf '%s\t%s%s\n' "$b" "$where" "$more"
     done
+    # Work in the main checkout that is on none of these branches: it may belong to the ticket
+    if ! printf '%s\n' "$names" | grep -qxF -- "${on:-${busy:-HEAD}}"; then
+      left="$(unpushed_of "$root")$(dirty_of "$root")"
+      [ -z "$left" ] || printf '(main checkout)\ton=%s%s%s\n' "${on:-detached}" "${busy:+${TAB}rebasing=$busy}" "$left"
+    fi
     ;;
   dir)
     [ $# -eq 1 ] || die "usage: ticket dir <id>"
@@ -636,7 +1000,7 @@ for r in json.load(open(sys.argv[1], encoding="utf-8")).get("related") or []:
     exec "$py" "$here/dash/tui.py" "$@"
     ;;
   '' | -h | --help | help)
-    sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR > 1 { if ($0 == "" || $0 == "# State: ${XDG_STATE_HOME:-~/.local/state}/claude-ticket/<repo>/<id>/") exit; sub(/^# ?/, ""); print }' "$0"
     ;;
   *) die "unknown command: $cmd (ticket help)" ;;
 esac

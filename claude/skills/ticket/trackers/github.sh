@@ -29,7 +29,7 @@ case "${1:-}" in
       id: (.number | tostring), title, url, status: .state, author: .author.login,
       assignee: ([.assignees[].login] | join(", ")),
       labels: [.labels[].name], body,
-      related: ([.number as $me | (.body // "") | scan("(?<![\\w/])#([0-9]+)") | .[0]
+      related: ([.number as $me | (.body // "") | scan("(?:^|[^\\w/])#([0-9]+)") | .[0]
         | select(. != ($me | tostring))] | unique | map({id: ., relation: "mentioned"})),
       comments: [.comments[] | {author: .author.login, date: .createdAt, body}]
     } | tojson'

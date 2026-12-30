@@ -47,7 +47,7 @@ def read_text(path):
 
 def read_events(path):
     events = []
-    for line in read_text(path).splitlines():
+    for line in read_text(path).split("\n"):  # not splitlines(): it also splits at U+2028 and the like inside a text
         line = line.strip()
         if not line:
             continue
@@ -85,9 +85,11 @@ def changed_files(worktree, base):
         if key in _diff_cache:
             return _diff_cache[key]
     ref = base
-    if git("rev-parse", "-q", "--verify", f"refs/remotes/origin/{base}", cwd=worktree) is not None:
-        ref = f"origin/{base}"
-    out = git("diff", "--numstat", f"{ref}...HEAD", cwd=worktree) or ""
+    for name in (f"origin/{base}", base, "origin/HEAD"):  # the default branch when the base was merged and deleted
+        if git("rev-parse", "-q", "--verify", name, cwd=worktree) is not None:
+            ref = name
+            break
+    out = git("-c", "core.quotepath=off", "diff", "--numstat", f"{ref}...HEAD", cwd=worktree) or ""
     files = []
     for line in out.splitlines():
         parts = line.split("\t", 2)
@@ -117,33 +119,51 @@ def pane_state(pane):
     return words[0] if words else None
 
 
+def turn_is_yours(stage, agent):
+    """Does the agent wait for you? It asks something, or it ended its turn before the end: the line for a denied push
+    to paste, a question in plain text. Not in review: there it may only wait for the reviewer it started."""
+    return agent == "waiting" or (agent == "done" and stage not in ("done", "review"))
+
+
+def this_round(events):
+    """The events of the ticket's current round: from the start that came after a finished one. A run that was
+    interrupted and started again is still the same round."""
+    begin, stage = 0, ""
+    for i, event in enumerate(events):
+        if event.get("type") == "stage":
+            stage = event.get("name")
+        elif event.get("type") == "start" and stage == "done" and not event.get("resumed"):
+            begin = i
+    return events[begin:]
+
+
 def load_ticket(repo, tdir, now):
-    events = read_events(tdir / "events.jsonl")
-    if not events:
+    log = read_events(tdir / "events.jsonl")
+    if not log:
         return None
+    events = this_round(log)
     info = {}
     try:
         info = json.loads(read_text(tdir / "ticket.json") or "{}")
     except ValueError:
         pass
-    last = {}
-    for event in events:
-        last[event.get("type")] = event
-    start = last.get("start", {})
+    last = {event.get("type"): event for event in events}
+    ever = {event.get("type"): event for event in log}
+    start = {**ever.get("start", {}), **last.get("start", {})}
     stage = read_text(tdir / "stage").strip() or "intake"
 
     # Time per stage, from the stage events (the current one runs until now)
     durations = {}
     stage_events = [(parse_ts(e.get("ts")), e.get("name")) for e in events if e.get("type") == "stage"]
     for i, (ts, name) in enumerate(stage_events):
-        if ts is None or not name:
+        if ts is None or not name or name == "done":  # after the end the ticket waits, nobody works
             continue
-        end = stage_events[i + 1][0] if i + 1 < len(stage_events) else (None if name == "done" else now)
+        end = stage_events[i + 1][0] if i + 1 < len(stage_events) else now
         if end is None:
             continue
         durations[name] = durations.get(name, 0) + max(0, end - ts)
 
-    branch = last.get("branch", {})
+    branch = ever.get("branch", {})
     worktree = branch.get("path") or ""
     is_open = bool(worktree) and Path(worktree).is_dir()
     files = changed_files(worktree, branch.get("base") or "main") if is_open else []
@@ -154,24 +174,25 @@ def load_ticket(repo, tdir, now):
         if other:
             overlaps.append({"ticket": other, "files": [f.strip() for f in shared.split(",") if f.strip()]})
 
-    panes = [e["pane"] for e in events if e.get("pane")]
+    panes = [e["pane"] for e in log if e.get("pane")]
     agent = pane_state(panes[-1]) if panes else None
-    sessions = [e["session"] for e in events if e.get("session")]
+    sessions = [e["session"] for e in log if e.get("session")]
 
-    findings = {}
+    findings, by_fid = [], {}  # a second review round may number from F1 again: that is another finding
     for event in events:
         fid = event.get("fid")
         if event.get("type") == "finding" and fid:
-            findings[fid] = {"fid": fid, "severity": event.get("severity", ""), "file": event.get("file", ""),
-                             "summary": event.get("summary", ""), "outcome": "", "reason": ""}
-        elif event.get("type") == "finding_answer" and fid in findings:
-            findings[fid]["outcome"] = event.get("outcome", "")
-            findings[fid]["reason"] = event.get("reason", "")
+            by_fid[fid] = {"fid": fid, "severity": event.get("severity", ""), "file": event.get("file", ""),
+                           "summary": event.get("summary", ""), "outcome": "", "reason": ""}
+            findings.append(by_fid[fid])
+        elif event.get("type") == "finding_answer" and fid in by_fid:
+            by_fid[fid]["outcome"] = event.get("outcome", "")
+            by_fid[fid]["reason"] = event.get("reason", "")
     reviews = [e for e in events if e.get("type") == "review"]
 
     column = COLUMN.get(stage, "building")
-    if agent == "waiting":
-        column = "you"  # the agent asks something or waits for a permission
+    if turn_is_yours(stage, agent):
+        column = "you"
     # Off the board: done and its worktree removed (merged), or closed with x on the dashboard after its last stage
     last_stage = max((i for i, e in enumerate(events) if e.get("type") in ("stage", "start")), default=-1)
     closed = any(e.get("type") == "closed" for e in events[last_stage + 1:])
@@ -202,8 +223,8 @@ def load_ticket(repo, tdir, now):
         "files": files,
         "tests": [e for e in events if e.get("type") == "test"][-6:],
         "review_rounds": len(reviews),
-        "findings": list(findings.values()),
-        "events": events,
+        "findings": findings,
+        "events": log,
     }
 
 

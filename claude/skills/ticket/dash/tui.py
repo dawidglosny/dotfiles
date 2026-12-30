@@ -48,7 +48,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # no __pycache__ next to the skill
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
-from server import PANE_DIR, from_this_wezterm, snapshot, state_root  # noqa: E402
+from server import PANE_DIR, from_this_wezterm, snapshot, state_root, turn_is_yours  # noqa: E402
 import config as ticket_config  # noqa: E402
 
 REFRESH = 2.0
@@ -70,7 +70,7 @@ def state(t):
         return "blocked"
     if t["stage"] == "done":
         return "done"
-    if t["agent"] == "waiting" or t["stage"] == "clarify":
+    if turn_is_yours(t["stage"], t["agent"]) or t["stage"] == "clarify":
         return "waiting"
     return "working" if t["agent"] else "idle"
 
@@ -158,7 +158,7 @@ def run_ticket_json(root, *args, timeout=60):
         lines = (out.stderr or out.stdout).strip().splitlines()
         return None, lines[-1] if lines else "failed"
     items = []
-    for line in out.stdout.splitlines():
+    for line in out.stdout.split("\n"):  # not splitlines(): a text may have U+2028 in it
         try:
             item = json.loads(line)
         except ValueError:
@@ -375,7 +375,7 @@ class Mine:
             if out.returncode != 0:
                 errors.append(f"{tracker} ({repo}): " + (out.stderr.strip().splitlines() or ["failed"])[-1])
                 continue
-            for line in out.stdout.splitlines():
+            for line in out.stdout.split("\n"):
                 try:
                     item = json.loads(line)
                 except ValueError:
@@ -883,7 +883,9 @@ def visits(agent, now):
         elif out:
             out[-1]["events"].append(e)
     for v, after in zip(out, out[1:] + [None]):
-        v["seconds"] = after["ts"] - v["ts"] if after else None if v["name"] == "done" else now - v["ts"]
+        v["seconds"] = after["ts"] - v["ts"] if after else now - v["ts"]
+        if v["name"] == "done":
+            v["seconds"] = None
     return out
 
 
@@ -1607,14 +1609,50 @@ def hand_over(target, screen, attrs, curses, agent=None, title=""):
     return start_ticket(target, title)
 
 
+# Files git ignores that a tool makes again: not worth a word before a worktree goes
+MADE_AGAIN = {"node_modules", "__pycache__", ".venv", "venv", "dist", "build", "target", "coverage", ".next", ".turbo",
+              ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".parcel-cache", ".eslintcache", ".DS_Store"}
+
+
+def ignored_files(worktree):
+    """The files git ignores in the worktree (a local config, notes): `git worktree remove` deletes them without a word."""
+    out = subprocess.run(["git", "-C", worktree, "-c", "core.quotepath=off", "status", "--porcelain",
+                          "--ignored=matching", "--untracked-files=all"],
+                         capture_output=True, text=True, timeout=20)
+    names = [line[3:].strip('"').rstrip("/") for line in out.stdout.split("\n") if line.startswith("!! ")]
+    return [n for n in names if n.split("/")[-1] not in MADE_AGAIN and not n.endswith(".pyc")]
+
+
+def overlooked(worktree):
+    """Does the worktree have files git was told not to look at (skip-worktree, assume-unchanged)? Edits in them do
+    not show as changes, neither here nor to `git worktree remove`."""
+    out = subprocess.run(["git", "-C", worktree, "ls-files", "-v", "-z"], capture_output=True, text=True, timeout=20)
+    return any((line[0] == "S" or line[0].islower()) and os.path.exists(os.path.join(worktree, line[2:]))
+               for line in out.stdout.split("\0") if line)
+
+
+def sharing(t):
+    """The other open tickets that work in this ticket's worktree (several done together on one branch)."""
+    here = os.path.realpath(t["worktree"])
+    return [x["id"] for x in snapshot()["tickets"]
+            if x["key"] != t["key"] and not x["archived"] and x["worktree"] and os.path.realpath(x["worktree"]) == here]
+
+
 def keep_reason(worktree, base):
-    """Why a closed run's worktree must stay, or None when removing it loses nothing: no uncommitted changes, and
-    its commits are in origin/<base> (merged) or pushed to its upstream."""
+    """Why a closed run's worktree must stay, or None when removing it loses nothing: made by /ticket, no uncommitted
+    changes, and its commits are in origin/<base> (merged, also squashed) or pushed to its upstream."""
+    if "/.claude/worktrees/" not in worktree.replace(os.sep, "/"):
+        return "it is not one of /ticket's"
     git = lambda *a: subprocess.run(["git", "-C", worktree, *a], capture_output=True, text=True, timeout=20)  # noqa: E731
     try:
-        if git("status", "--porcelain").stdout.strip():
+        if git("status", "--porcelain", "--untracked-files=all").stdout.strip():
             return "uncommitted changes"
+        if overlooked(worktree):
+            return "it has files git is told to overlook (skip-worktree), maybe with your changes"
         if git("merge-base", "--is-ancestor", "HEAD", f"origin/{base or 'main'}").returncode == 0:
+            return None
+        merged = git("merge-tree", "--write-tree", f"origin/{base or 'main'}", "HEAD")  # squashed: nothing left to merge
+        if merged.returncode == 0 and merged.stdout.strip() == git("rev-parse", f"origin/{base or 'main'}^{{tree}}").stdout.strip():
             return None
         ahead = git("rev-list", "--count", "@{u}..HEAD")
         if ahead.returncode == 0 and ahead.stdout.strip() == "0":
@@ -1650,10 +1688,13 @@ def close_run(t, root, confirm):
     wt = t["worktree"]
     if not wt:
         return f"#{tid} closed"
-    why = keep_reason(wt, t["base"])
+    others = sharing(t)
+    why = ("#" + ", #".join(others) + " works in it too") if others else keep_reason(wt, t["base"])
     if why:
         return f"#{tid} closed; its worktree stays: {why} ({wt})"
-    if not confirm(f"remove its worktree {wt}? (the branch {t['branch'] or '-'} stays) y/N "):
+    lost = ignored_files(wt)
+    also = f"DELETES files git ignores: {', '.join(lost[:4])}{' …' if len(lost) > 4 else ''}; " if lost else ""
+    if not confirm(f"remove its worktree {wt}? ({also}the branch {t['branch'] or '-'} stays) y/N "):
         return f"#{tid} closed; worktree kept ({wt})"
     out = subprocess.run(["git", "-C", root, "worktree", "remove", wt], capture_output=True, text=True, timeout=30)
     if out.returncode != 0:
@@ -1776,11 +1817,15 @@ def start_ticket(target, title=""):
 def all_roots(snap):
     """The repositories to ask: those of the global configuration and projects_dirs, those /ticket worked in, and
     the one the dashboard started in."""
-    roots = ticket_config.roots()
-    roots.update(snap.get("roots", {}))
+    roots = dict(snap.get("roots", {}))  # by the names `ticket` gave them
     here = repo_of_cwd()
-    if here:
-        roots.setdefault(*here)
+    known = {os.path.realpath(path) for path in roots.values()}
+    for name, path in list(ticket_config.roots().items()) + ([here] if here else []):
+        if os.path.realpath(path) in known:
+            continue
+        known.add(os.path.realpath(path))
+        # Another repository has this name already: as `ticket` will call this one
+        roots[name if name not in roots else f"{os.path.basename(path)}@{os.path.basename(os.path.dirname(path))}"] = path
     return roots
 
 

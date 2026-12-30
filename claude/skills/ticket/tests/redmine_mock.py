@@ -1,9 +1,10 @@
 """A fake Redmine REST API for tests/redmine.sh: GET /issues/1234.json (?include=allowed_statuses: the workflow's), /issues.json (mine), /issue_statuses.json,
 /projects/1/memberships.json, /users/current.json and PUT (saves the body to argv[2]; a status_id changes the status,
 except 6, which the "workflow" skips silently like Redmine does; an assigned_to_id must be a member, "" unassigns)."""
-import json, sys
+import json, re, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 KEY = "test-key-123"
+PAGE = 1
 ISSUE = {"issue": {"id": 1234, "project": {"id": 1, "name": "Shop"}, "tracker": {"id": 2, "name": "Feature"},
   "status": {"id": 1, "name": "New"}, "assigned_to": {"id": 6, "name": "Jan Kowalski"}, "priority": {"id": 2, "name": "Normal"}, "author": {"id": 5, "name": "Anna Nowak"},
   "subject": "Dodać \"eksport\" zamówień do CSV", "description": "Klient chce eksport.\nKolumny: id, data, kwota.",
@@ -38,6 +39,10 @@ class H(BaseHTTPRequestHandler):
     def json(self, data):
         body = json.dumps(data).encode(); self.send_response(200)
         self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
+    def page(self, key, items):  # a server that gives at most PAGE at a time, whatever the limit asked for
+        found = re.search(r"[?&]offset=(\d+)", self.path)
+        start = int(found.group(1)) if found else 0
+        return {key: items[start:start + PAGE], "total_count": len(items), "offset": start, "limit": PAGE}
     def do_GET(self):
         if not self.ok(): return
         if self.path.startswith("/issues/1234.json"):
@@ -46,11 +51,11 @@ class H(BaseHTTPRequestHandler):
                 issue["allowed_statuses"] = [s for s in STATUSES if s["id"] in (issue["status"]["id"], 2, 3, 5)]
             self.json({"issue": issue})
         elif self.path.startswith("/issues.json?") and "assigned_to_id=me" in self.path and "status_id=open" in self.path:
-            self.json(MINE)
+            self.json(self.page("issues", MINE["issues"]))
         elif self.path == "/issue_statuses.json":
             self.json({"issue_statuses": STATUSES})
         elif self.path.startswith("/projects/1/memberships.json"):
-            self.json({"memberships": MEMBERS, "total_count": len(MEMBERS)})
+            self.json(self.page("memberships", MEMBERS))
         elif self.path == "/users/current.json":
             self.json({"user": ME})
         else:

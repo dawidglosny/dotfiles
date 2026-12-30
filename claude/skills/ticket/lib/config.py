@@ -15,7 +15,8 @@ git ignores it, since the dotfiles are public and it holds company addresses), o
   }
 
 For a repository the layers go, each over the one before: defaults, hosts[<host of origin>], repos[<name>] (the
-folder of the main checkout, as `ticket` names it) and the repository's own .claude/ticket.json. Objects (like
+folder of the main checkout, as `ticket` names it) and the repository's own .claude/ticket.json: the one of the
+worktree it runs in when there is one, so it does not change when the main checkout switches branches. Objects (like
 "statuses") are merged key by key. Without a tracker anywhere, a repository whose origin is on github.com gets
 "github".
 
@@ -59,13 +60,23 @@ def git(args, cwd):
 
 
 def repo_root(cwd):
-    """The main checkout (where .claude/ticket.json lives), the same from every worktree."""
+    """The main checkout (where .claude/ticket.json lives), the same from every worktree; of a submodule its folder, of
+    a bare repository that repository itself."""
     common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
     if not common:
         return None
     if common.replace("\\", "/").endswith("/.git"):
         return str(Path(common).parent)
-    return git(["rev-parse", "--show-toplevel"], cwd)
+    work = git(["config", "-f", str(Path(common) / "config"), "core.worktree"], cwd)
+    return str((Path(common) / work).resolve()) if work else common
+
+
+def repo_names(root):
+    """The names a repository can have in "repos": its folder's (for proj/.bare that of proj), then the one `ticket` gave
+    it when another repository has that one too (shop@work)."""
+    path = Path(root)
+    folder = path.parent.name if path.name == ".bare" else re.sub(r"\.git$", "", path.name)
+    return [folder, os.environ.get("TICKET_REPO_NAME", "")]
 
 
 def host_of(url):
@@ -87,8 +98,9 @@ def effective(cwd):
     root = repo_root(cwd)
     if root:
         host = host_of(git(["remote", "get-url", "origin"], root))
-        for layer in ((glob.get("hosts") or {}).get(host), (glob.get("repos") or {}).get(Path(root).name),
-                      load(Path(root) / ".claude" / "ticket.json")):
+        own = Path(git(["rev-parse", "--show-toplevel"], cwd) or root) / ".claude" / "ticket.json"
+        for layer in ((glob.get("hosts") or {}).get(host), *((glob.get("repos") or {}).get(name) for name in dict.fromkeys(repo_names(root)) if name),
+                      load(own if own.is_file() else Path(root) / ".claude" / "ticket.json")):
             if isinstance(layer, dict):
                 config = merge(config, layer)
         if not config.get("tracker") and host == "github.com":
@@ -110,7 +122,8 @@ def roots():
             continue
         for sub in sorted(folder.iterdir()):
             if (sub / ".git").is_dir():  # a main checkout, not a worktree
-                out.setdefault(sub.name, str(sub))
+                name = sub.name if out.get(sub.name, str(sub)) == str(sub) else f"{sub.name}@{folder.name}"
+                out.setdefault(name, str(sub))
     return out
 
 

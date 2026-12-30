@@ -27,6 +27,7 @@ mine="$(sh "$adapter" mine)"
 [ "$(printf '%s\n' "$mine" | wc -l | tr -d ' ')" = 2 ] || fail "mine: $mine"
 printf '%s\n' "$mine" | head -n 1 | jq -e '.id == "1234" and .status == "New" and .url == "http://127.0.0.1:'$port'/issues/1234"' >/dev/null || fail "mine fields: $mine"
 
+err="$(sh "$adapter" status 1234 "ZAMKNIĘTY" 2>&1)" || fail "a status in capitals with Polish letters: $err"
 sh "$adapter" status 1234 "do testu" || fail "status by name, any case"
 jq -e '.issue.status_id == 3' "$tmp/put.json" >/dev/null || fail "status body: $(cat "$tmp/put.json")"
 sh "$adapter" get 1234 | jq -e '.status == "Do testu"' >/dev/null || fail "status not changed"

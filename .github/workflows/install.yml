@@ -36,8 +36,15 @@ jobs:
         run: claude/skills/ticket/tests/mine.sh
       - name: /ticket warns about two tickets changing the same files
         run: claude/skills/ticket/tests/overlap.sh
+      - name: /ticket keeps to the right branch, ticket and repository in the awkward cases
+        run: claude/skills/ticket/tests/cases.sh
       - name: The /ticket dashboard serves the tickets, to localhost only
         run: claude/skills/ticket/tests/dash.sh
+      - name: The Figma skill is linked
+        run: test -f ~/.claude/skills/figma-build-component/SKILL.md
+      - name: The Figma MCP server builds and answers against a fake API
+        run: npm ci --no-audit --no-fund && npm test
+        working-directory: claude/mcp/figma-components
       - name: Claude status line prints the limits
         run: echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":42},"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":4102444800}}}' | claude/statusline.sh | grep -q '5h 10%'
 
@@ -70,9 +77,11 @@ jobs:
           $conf = Get-Content (Join-Path $HOME '.config\dotfiles\install.conf')
           $conf
           if ($conf -ne 'trackers=github') { exit 1 }
-      - name: The /ticket skill is linked
+      - name: The /ticket and Figma skills are linked
         shell: powershell
-        run: if (-not (Test-Path (Join-Path $HOME '.claude\skills\ticket\SKILL.md'))) { exit 1 }
+        run: |
+          if (-not (Test-Path (Join-Path $HOME '.claude\skills\ticket\SKILL.md'))) { exit 1 }
+          if (-not (Test-Path (Join-Path $HOME '.claude\skills\figma-build-component\SKILL.md'))) { exit 1 }
       - name: Claude status line prints the limits
         shell: powershell
         run: |

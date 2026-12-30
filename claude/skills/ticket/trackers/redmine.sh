@@ -61,6 +61,18 @@ api() {
   curl -sS -f ${REDMINE_CURL_OPTS:-} -H "X-Redmine-API-Key: $key" -H 'Content-Type: application/json' "$@"
 }
 
+# All the items of a list, one JSON object a line: pages <address with a ?> <key>. Redmine gives 100 at most at a time
+pages() {
+  offset=0
+  while :; do
+    page="$(api --retry 3 --retry-delay 5 "$1&limit=100&offset=$offset")" || return 1
+    printf '%s' "$page" | jq -c --arg key "$2" '.[$key][]' || return 1
+    offset="$(printf '%s' "$page" | jq --arg key "$2" --argjson from "$offset" \
+      '(.[$key] | length) as $n | if $n > 0 and $from + $n < (.total_count // 0) then $from + $n else 0 end')"
+    [ "$offset" != 0 ] || break
+  done
+}
+
 case "${1:-}" in
   get)
     # --retry: Easy Redmine limits the API (150 reads a minute) and answers 429 above that
@@ -86,9 +98,9 @@ case "${1:-}" in
       || die "could not add the note to issue $2"
     ;;
   mine)
-    response="$(api --retry 3 --retry-delay 5 "$url/issues.json?assigned_to_id=me&status_id=open&sort=updated_on:desc&limit=100")" \
+    response="$(pages "$url/issues.json?assigned_to_id=me&status_id=open&sort=updated_on:desc" issues)" \
       || die "could not list your issues from $url"
-    printf '%s' "$response" | jq -c --arg url "$url" '.issues[] | {
+    printf '%s' "$response" | jq -c --arg url "$url" '{
       id: (.id | tostring), title: .subject, url: "\($url)/issues/\(.id)", status: (.status.name // ""), updated: .updated_on,
       project: (.project.name // "")
     }'
@@ -96,8 +108,9 @@ case "${1:-}" in
   status)
     [ -n "${3:-}" ] || die "usage: redmine.sh status <id> <status>"
     statuses="$(api "$url/issue_statuses.json")" || die "could not read the statuses from $url"
-    sid="$(printf '%s' "$statuses" | jq -r --arg s "$3" '.issue_statuses[]
-      | select((.id | tostring) == $s or (.name | ascii_downcase) == ($s | ascii_downcase)) | .id' | head -n 1)"
+    sid="$(printf '%s' "$statuses" | jq -r --arg s "$3" '
+      def low: ascii_downcase | reduce (["Ą","ą"],["Ć","ć"],["Ę","ę"],["Ł","ł"],["Ń","ń"],["Ó","ó"],["Ś","ś"],["Ź","ź"],["Ż","ż"]) as $l (.; split($l[0]) | join($l[1]));
+      .issue_statuses[] | select((.id | tostring) == $s or (.name | low) == ($s | low)) | .id' | head -n 1)"
     [ -n "$sid" ] || die "no status \"$3\" in Redmine; there are: $(printf '%s' "$statuses" | jq -r '[.issue_statuses[].name] | join(", ")')"
     jq -n --argjson sid "$sid" '{issue: {status_id: $sid}}' \
       | api -X PUT --data-binary @- "$url/issues/$2.json" >/dev/null \
@@ -107,10 +120,10 @@ case "${1:-}" in
     ;;
   assignees)
     pid="$(api "$url/issues/$2.json" | jq -r '.issue.project.id')" || die "could not read issue $2"
-    api --retry 3 --retry-delay 5 "$url/projects/$pid/memberships.json?limit=100" \
-      | jq -c '[.memberships[] | (.user // .group) | select(. != null) | {id: (.id | tostring), name}]
-          | unique_by(.id) | sort_by(.name | ascii_downcase) | .[]' \
+    members="$(pages "$url/projects/$pid/memberships.json?" memberships)" \
       || die "could not read the members of the project of issue $2 (no permission to see them?)"
+    printf '%s' "$members" | jq -sc '[.[] | (.user // .group) | select(. != null) | {id: (.id | tostring), name}]
+          | unique_by(.id) | sort_by(.name | ascii_downcase) | .[]'
     ;;
   assign)
     [ -n "${3:-}" ] || die "usage: redmine.sh assign <id> <user id|me|none>"
@@ -132,8 +145,8 @@ case "${1:-}" in
     # to see them, an id stays an id)
     statuses="$(api "$url/issue_statuses.json" 2>/dev/null | jq -c '[.issue_statuses[] | {key: (.id | tostring), value: .name}] | from_entries' 2>/dev/null || echo '{}')"
     pid="$(printf '%s' "$issue" | jq -r '.issue.project.id')"
-    people="$(api "$url/projects/$pid/memberships.json?limit=100" 2>/dev/null \
-      | jq -c '[.memberships[] | (.user // .group) | select(. != null) | {key: (.id | tostring), value: .name}] | from_entries' 2>/dev/null || echo '{}')"
+    people="$(pages "$url/projects/$pid/memberships.json?" memberships 2>/dev/null \
+      | jq -sc '[.[] | (.user // .group) | select(. != null) | {key: (.id | tostring), value: .name}] | from_entries' 2>/dev/null || echo '{}')"
     [ -n "$statuses" ] || statuses='{}'
     [ -n "$people" ] || people='{}'
     printf '%s' "$issue" | jq -c --argjson st "$statuses" --argjson pp "$people" '

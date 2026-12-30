@@ -195,6 +195,22 @@ setup_claude() {
   fi
 }
 
+# The Figma MCP server (claude/mcp/figma-components): packages, build, and registered in Claude Code for all projects.
+# Only when you gave it a token; a failure here does not stop the rest.
+setup_figma_mcp() {
+  local dir="$DOTFILES/claude/mcp/figma-components"
+  if [ ! -f "$dir/.env" ]; then
+    info "Figma MCP server skipped: no $dir/.env with your token (see its README.md)"
+    return
+  fi
+  if ! command -v node >/dev/null; then
+    warn "Figma MCP server skipped: Node is missing (nvm or 'brew install node')"
+    return
+  fi
+  PATH="$HOME/.local/bin:$PATH" node "$dir/scripts/setup.mjs" --user \
+    || warn "Figma MCP server not set up (the reason is above); try again: node $dir/scripts/setup.mjs --user"
+}
+
 install_plugins() {
   info "Neovim plugins pinned by lazy-lock.json"
   nvim --headless "+Lazy! restore" +qa
@@ -215,6 +231,7 @@ link nvim "$HOME/.config/nvim"
 link wezterm "$HOME/.config/wezterm"
 link btop/themes "$HOME/.config/btop/themes"
 link claude/skills/ticket "$HOME/.claude/skills/ticket" # /ticket: from a ticket to a draft PR/MR
+link claude/skills/figma-build-component "$HOME/.claude/skills/figma-build-component" # a React component from Figma
 setup_btop
 setup_claude
 ensure_path
@@ -223,6 +240,7 @@ if [ -z "$LINKS_ONLY" ]; then
   TRACKERS="$(choose_trackers "$TRACKERS_ARG")"
   info "trackers: ${TRACKERS:-none} (another choice: ./install.sh --trackers github,redmine)"
   install_tools
+  setup_figma_mcp
   install_plugins
 fi
 

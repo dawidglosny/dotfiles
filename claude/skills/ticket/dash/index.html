@@ -112,7 +112,7 @@ function ago(s) {
 function state(t) {
   if (t.stage === "blocked") return "blocked";
   if (t.stage === "done") return "done";
-  if (t.agent === "waiting" || t.stage === "clarify") return "waiting";
+  if (t.agent === "waiting" || (t.agent === "done" && t.stage !== "review") || t.stage === "clarify") return "waiting";
   return t.agent ? "working" : "idle";
 }
 function eventText(e) {

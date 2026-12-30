@@ -7,3 +7,10 @@ wezterm/stickers/wallpaper/
 # /ticket settings with company addresses (the repo is public); claude/ticket.example.json shows the format
 claude/ticket.local.json
 __pycache__/
+# The Figma MCP server: the token, and what npm makes
+.env
+.env.*
+node_modules/
+claude/mcp/*/dist/
+# What the Figma skill knows about the company's components (the repo is public)
+claude/skills/figma-build-component/references/

@@ -219,15 +219,33 @@ function Setup-Claude {
     }
 }
 
+# The Figma MCP server (claude\mcp\figma-components): packages, build, and registered in Claude Code for all projects.
+# Only when you gave it a token; a failure here does not stop the rest.
+function Setup-FigmaMcp {
+    $dir = Join-Path $Dotfiles 'claude\mcp\figma-components'
+    if (-not (Test-Path (Join-Path $dir '.env'))) {
+        Info "Figma MCP server skipped: no $dir\.env with your token (see its README.md)"
+        return
+    }
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        Warn 'Figma MCP server skipped: Node is missing (open a new terminal and run the script again)'
+        return
+    }
+    node (Join-Path $dir 'scripts\setup.mjs') --user
+    if ($LASTEXITCODE -ne 0) { Warn 'Figma MCP server not set up (the reason is above)' }
+}
+
 Link 'nvim' (Join-Path $env:LOCALAPPDATA 'nvim')
 Link 'wezterm' (Join-Path $HOME '.config\wezterm')
 Link 'claude\skills\ticket' (Join-Path $HOME '.claude\skills\ticket') # /ticket: from a ticket to a draft PR/MR
+Link 'claude\skills\figma-build-component' (Join-Path $HOME '.claude\skills\figma-build-component') # a React component from Figma
 Setup-Claude
 
 if (-not $Links) {
     $script:TrackerList = @(Choose-Trackers $Trackers)
     Info "trackers: $(if ($TrackerList.Count) { $TrackerList -join ' ' } else { 'none' }) (another choice: .\install.ps1 -Trackers github,redmine)"
     Install-Tools
+    Setup-FigmaMcp
     Info 'Neovim plugins pinned by lazy-lock.json'
     nvim --headless '+Lazy! restore' +qa
 }

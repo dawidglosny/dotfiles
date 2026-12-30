@@ -90,7 +90,7 @@ for b in main feature/1200-wrzutnia feature/12000-other RM-1190 ticket/1234-own;
 printf '#!/bin/sh\nprintf %s "{\\"id\\":\\"$2\\",\\"title\\":\\"t\\",\\"url\\":\\"u\\",\\"related\\":[{\\"id\\":\\"1200\\",\\"relation\\":\\"parent\\"},{\\"id\\":\\"1300\\",\\"relation\\":\\"relates\\"},{\\"id\\":\\"1190\\",\\"relation\\":\\"blocks\\"},{\\"id\\":\\"1234\\",\\"relation\\":\\"mentioned\\"}]}"\n' '%s' > "$fake"
 "$ticket" start test-fake 1234 >/dev/null
 got="$("$ticket" base 1234)"
-[ "$got" = "$(printf 'feature/1200-wrzutnia\tparent #1200\nRM-1190\tblocks #1190')" ] || fail "base: $got"
+[ "$got" = "$(printf 'feature/1200-wrzutnia\tparent #1200\tnothing beyond main\nRM-1190\tblocks #1190\tnothing beyond main')" ] || fail "base: $got"
 printf '#!/bin/sh\nprintf "{\\"id\\":\\"%%s\\",\\"title\\":\\"t\\",\\"url\\":\\"u\\"}" "$2"\n' > "$fake"
 "$ticket" start test-fake 1252 >/dev/null
 [ -z "$("$ticket" base 1252)" ] || fail "base without related tickets"
@@ -101,5 +101,6 @@ printf '#!/bin/sh\nprintf "{\\"id\\":\\"%%s\\",\\"title\\":\\"t\\",\\"url\\":\\"
 "$ticket" event 1252 plan text="round two" >/dev/null
 got="$("$ticket" past 1252)"
 printf '%s' "$got" | grep -q '"text":"round one"' || fail "past: $got"
-printf '%s' "$got" | grep -q 'round two\|"type":"test"\|"type":"start"' && fail "past shows too much: $got"
+printf '%s' "$got" | grep -q '"type":"test"' || fail "past without the tests: $got"
+printf '%s' "$got" | grep -q 'round two\|"type":"start"' && fail "past shows too much: $got"
 echo "ticket overlaps: ok"

@@ -4,6 +4,8 @@
 |---|---|
 | `statusline.sh`, `statusline.ps1` | the status line at the bottom of Claude: model (effort), context, 5-hour limit with the time to reset, weekly limit from 50% |
 | `skills/ticket/` | the `/ticket` skill, linked as `~/.claude/skills/ticket` by `install.sh` / `install.ps1` |
+| `skills/figma-build-component/` | the skill that builds a React component from a Figma link, linked the same way. Its `references/` (what it knows about your components) stay out of git: copy them by hand to another computer |
+| `mcp/figma-components/` | the MCP server that reads Figma for both skills; needs your token, see [its README](mcp/figma-components/README.md) |
 
 ## /ticket: from a ticket to a draft PR/MR
 
@@ -23,6 +25,10 @@ Claude takes the ticket through seven stages and logs each step:
 | mr | push and a **draft** PR (`gh`, GitHub) / MR (`glab`, GitLab) with the tests and the review table | |
 | done | the link, what to look at first, open points | review and merge |
 
+A Figma link in the ticket (or in your note) is read before the plan: the plan names the component in the code, what it
+is like now and what the design wants, and the reviewer checks the change against that. It needs the link to one element
+(in Figma: right click → Copy link to selection). A screenshot attached to the ticket you have to paste into the session.
+
 It never merges, never pushes to the base branch, and posts nothing to the tracker without your yes.
 
 ### Several tickets at once
@@ -37,14 +43,29 @@ branches of all open tickets of the repository (those whose worktree still exist
 
 Before the first commit the plan already names them: `ticket touching <id> <files>` lists the open tickets whose
 branches change the files the plan is about, with their base, so two fixes for one feature branch know of each
-other from the start. Before the MR, `ticket overlap <id>` also says whether the two branches would conflict.
+other from the start. Before the MR, `ticket overlap <id>` also says whether the two branches would conflict, and
+whether yours still merges into its base after another fix was merged there.
+
+### Several tickets on one branch
+
+`/ticket 201`, and in the plan or the hand-over note: "fix 201, 202 and 203 together". One worktree, one branch with all
+the ids in its name (`fix/201-202-203-cart`) and one MR; each ticket keeps its own log, commits, comment and status.
+`/ticket 202` later finds that branch by the second id too. A bug fixed on the branch of a feature gets a branch of its
+own, based on the feature's, unless you say it goes on the feature branch itself.
 
 ### When a ticket comes back
 
 `/ticket 123` again, in a new session or the same one, carries on where the last run left off: `ticket past <id>`
 gives it the earlier plan, answers and branch, so it does not ask the same questions again. With the earlier MR still
-open it pushes to it instead of opening a second one; with that MR merged it starts `<branch>-2` from the base in the
-same worktree. On a branch you started yourself it keeps committing to that branch, so its MR and test environment stay.
+open it pushes to it instead of opening a second one; with that MR merged it starts `<branch>-2` from the same base as
+before. A run that was interrupted goes on from the stage it stopped in. Comments that came since the last MR are listed
+as new, by content and not by date, and the ticket is read once more before the MR (`ticket news`), so one written while
+the agent works is not missed.
+
+On a branch you started yourself it keeps committing to that branch, so its MR and test environment stay. It asks first
+when it sees work that is not on it: uncommitted changes, a stash, commits only on origin, something left on `main`. The
+branch then lives in the ticket's worktree (`.claude/worktrees/ticket-<id>`): git does not let you switch to it in your
+own checkout, so add your commits there.
 
 The tab of a `/ticket` session shows `#12 review` (the ticket and its stage) instead of the title, with the usual
 colors: blue working, orange waiting for you, green finished.
@@ -56,7 +77,8 @@ the dotfiles are public and it holds company addresses; copy
 [`claude/ticket.example.json`](ticket.example.json) and fill it in. A repository gets, each layer over the one
 before: `defaults`, `hosts["<host of its origin>"]` (one entry covers every repository on your company's GitLab),
 `repos["<its folder name>"]`, and finally its own **`.claude/ticket.json`** (for settings the team shares through
-the repository). `"tracker": "none"` marks a repository without tickets. `projects_dirs` (default: the folders of
+the repository; in a worktree that has one, that one). Two repositories in folders of the same name are kept apart: the
+second one is `<name>@<parent folder>` in the log and on the dashboard. `"tracker": "none"` marks a repository without tickets. `projects_dirs` (default: the folders of
 `Ctrl+a f`) and `repos[…].path` tell the dashboard where your repositories are. Nothing of it goes into Claude's
 context by itself: the skill runs `ticket config`, which prints what applies in the current repository:
 
@@ -104,8 +126,9 @@ is one new file.
 | `github` | `gh auth login` |
 | `redmine` | Redmine or Easy Redmine with the REST API on (an admin enables it), `REDMINE_URL` and your API key; curl, jq |
 
-`tests/redmine.sh` checks the Redmine adapter against a fake API and `tests/overlap.sh` the overlap warnings on
-two tickets in a scratch repository (CI runs both).
+`tests/redmine.sh` checks the Redmine adapter against a fake API, `tests/overlap.sh` the overlap warnings on two tickets
+in a scratch repository, and `tests/cases.sh` the awkward cases: several tickets on one branch, unfinished work of yours,
+a base that moved on, a ticket that comes back, two repositories with one name (CI runs them all).
 
 ### At work: Easy Redmine + GitLab
 
@@ -266,8 +289,9 @@ tracker only after `y`, in the background; the footer shows `⋯` while it runs,
 error. `x` closes a run and takes it off the board, on the board, in my tickets or on the ticket screen: a ticket
 whose MR waits for review or is merged, one you dropped, or one stuck because the agent could not log (a sandbox).
 It is marked done and closed from the dashboard (the tracker is not touched; `a` still shows it, `g` starts it
-again), and its worktree is removed after a second `y`, only when that loses nothing: no uncommitted changes, and
-its commits in `origin/<base>` or pushed. On the board `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
+again), and its worktree is removed after a second `y`, only when that loses nothing: no uncommitted changes, its
+commits in `origin/<base>` (also squashed) or pushed, and no other open ticket working in it. Files git ignores (a local
+config, notes) are named in that question, since they go with it. On the board `[` `]` step back and forth through the log (replay), `r` back to live, `d` the full diff in
 `less`, `o` opens the ticket and `p` the PR/MR in the browser, `f` the next repository, `a` shows merged tickets
 (done, worktree removed), `w` the web version, `?` lists all the keys, `q` quits. It refreshes itself every 2 seconds.
 

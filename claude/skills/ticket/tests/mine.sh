@@ -95,7 +95,7 @@ out="$("$ticket" branches 77)"
 printf '%s\n' "$out" | grep -q "^ticket/77-export	local	checkout=$(pwd -P)/.claude/worktrees/ticket-77$" \
   && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2 ] || fail "branches after the hand-over: $out"
 RM_OUT="$(git branch -q RM-88-login && "$ticket" branches 88)"
-printf '%s\n' "$RM_OUT" | grep -q '^RM-88-login	local$' || fail "a tracker prefix: $RM_OUT"
+printf '%s\n' "$RM_OUT" | grep -q '^RM-88-login	local	on-top-of=feature/77-export$' || fail "a tracker prefix: $RM_OUT"
 "$ticket" branches '1;x' 2>/dev/null && fail "branches should refuse an odd id"
 git worktree remove --force .claude/worktrees/ticket-77
 git checkout -q main

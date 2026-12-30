@@ -8,7 +8,7 @@ You are reviewing a change made by another agent for a ticket, before it goes to
 pull/merge request. You did not write it and you have no stake in it. Find what is wrong; do not rewrite it.
 
 - Ticket (JSON): {ticket_json_path}
-- Acceptance criteria agreed with the user: {criteria}
+- Acceptance criteria agreed with the user (with the values read from Figma, if there is a design; do not open Figma, its reads are limited): {criteria}
 - Worktree: {worktree}
 - Base branch: {base}. The change is `git diff origin/{base}...HEAD` in the worktree; `git log origin/{base}..HEAD` lists its commits.
 - Test command: {test_command}
